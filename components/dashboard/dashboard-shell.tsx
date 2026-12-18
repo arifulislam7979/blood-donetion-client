@@ -58,6 +58,9 @@ function RoleGlyph({
 }
 
 function RoleRestrictedState({ role }: { role: DashboardRole }) {
+  const roleLabel = ROLE_LABELS[role].toLowerCase();
+  const roleArticle = role === "admin" ? "an" : "a";
+
   return (
     <section className="rounded-3xl border border-stone-300/70 bg-white p-6 shadow-[0_20px_50px_-40px_rgba(41,37,36,0.45)] sm:p-8">
       <div className="flex size-12 items-center justify-center rounded-2xl bg-[#EBECE4] text-stone-700">
@@ -67,7 +70,7 @@ function RoleRestrictedState({ role }: { role: DashboardRole }) {
         This page isn&apos;t available for your role
       </h2>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-stone-600">
-        You&apos;re signed in as a {ROLE_LABELS[role].toLowerCase()}. The links
+        You&apos;re signed in as {roleArticle} {roleLabel}. The links
         in your sidebar only include the areas your account can use. If you
         think your role should be different, ask a BloodBridge admin to review
         it.

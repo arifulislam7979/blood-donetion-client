@@ -1,131 +1,261 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
 import {
+  AlertTriangle,
   ArrowRight,
-  ArrowUpRight,
-  ClipboardList,
+  CheckCircle2,
   Droplet,
   Droplets,
-  FilePlus2,
   HandCoins,
   HeartHandshake,
-  HeartPulse,
-  Mail,
-  MapPin,
+  RefreshCw,
   ShieldCheck,
   UsersRound,
 } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-import { getDashboardNavGroups } from "@/constants/dashboard-nav";
+import type { LucideIcon } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
-  getFirstName,
-  getUserLocation,
+  formatFunding,
+  type DashboardOverviewData,
+  type DonationRequest,
+  type StaffStats,
+} from "@/lib/donation-requests";
+import {
   ROLE_LABELS,
   ROLE_WORKSPACE_LABELS,
   type DashboardRole,
 } from "@/lib/dashboard-user";
 import { cn } from "@/lib/utils";
 import { useDashboardUser } from "./dashboard-user-context";
-
-type QuickAction = {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-};
+import { DonationRequestsSection } from "./donation-requests-section";
 
 const ROLE_INTRO: Record<DashboardRole, string> = {
   donor:
-    "Your donor profile is ready when a neighbour needs it. Browse requests, or start one for someone you know.",
+    "Track the requests you have created and keep every donation up to date.",
   volunteer:
-    "Keep the request desk moving. Review in-progress donations, confirm outcomes, and help families find the right next step.",
+    "Keep the request desk moving and monitor the network at a glance.",
   admin:
-    "Oversee requests, users, and the community fund from one calm workspace built for coordination.",
+    "Oversee requests, donors, and the community fund from one calm workspace.",
 };
 
-const PRIMARY_ACTIONS: Record<DashboardRole, QuickAction> = {
-  donor: {
-    href: "/dashboard/create-donation-request",
-    label: "Create donation request",
-    icon: FilePlus2,
-  },
-  volunteer: {
-    href: "/dashboard/all-blood-donation-request",
-    label: "Open request desk",
-    icon: Droplets,
-  },
-  admin: {
-    href: "/dashboard/all-users",
-    label: "Manage users",
-    icon: UsersRound,
-  },
+const ROLE_ICONS: Record<DashboardRole, LucideIcon> = {
+  donor: HeartHandshake,
+  volunteer: CheckCircle2,
+  admin: ShieldCheck,
 };
 
-const SECONDARY_ACTIONS: Record<DashboardRole, QuickAction> = {
-  donor: {
-    href: "/dashboard/my-donation-requests",
-    label: "View my requests",
-    icon: ClipboardList,
-  },
-  volunteer: {
-    href: "/dashboard/funding",
-    label: "View funding",
-    icon: HandCoins,
-  },
-  admin: {
-    href: "/dashboard/all-blood-donation-request",
-    label: "Open request desk",
-    icon: Droplets,
-  },
-};
+type LoadState =
+  | { status: "loading" }
+  | { status: "ready"; data: DashboardOverviewData }
+  | { status: "error"; message: string };
 
-function SnapshotRow({
-  icon: Icon,
-  label,
-  value,
-  muted = false,
-}: {
+type OverviewResult =
+  | { ok: true; data: DashboardOverviewData }
+  | { ok: false; message: string };
+
+async function requestOverview(): Promise<OverviewResult> {
+  try {
+    const response = await fetch("/api/dashboard/overview", {
+      cache: "no-store",
+    });
+    const body = (await response.json().catch(() => null)) as
+      | (DashboardOverviewData & { error?: string })
+      | null;
+
+    if (!response.ok || !body) {
+      return {
+        ok: false,
+        message: body?.error || "Please check your connection and try again.",
+      };
+    }
+
+    return { ok: true, data: body };
+  } catch {
+    return {
+      ok: false,
+      message: "Please check your connection and try again.",
+    };
+  }
+}
+
+type StatCardConfig = {
+  key: keyof StaffStats;
+  title: string;
+  caption: string;
   icon: LucideIcon;
-  label: string;
-  value: string;
-  muted?: boolean;
+  accentClassName: string;
+};
+
+const STAT_CARDS: readonly StatCardConfig[] = [
+  {
+    key: "totalDonors",
+    title: "Total Users (Donors)",
+    caption: "Registered donor accounts",
+    icon: UsersRound,
+    accentClassName: "bg-red-50 text-red-600",
+  },
+  {
+    key: "totalFundingPoisha",
+    title: "Total Funding",
+    caption: "Verified paid contributions",
+    icon: HandCoins,
+    accentClassName: "bg-emerald-50 text-emerald-700",
+  },
+  {
+    key: "totalRequests",
+    title: "Total Blood Donation Request",
+    caption: "Requests across BloodBridge",
+    icon: Droplets,
+    accentClassName: "bg-sky-50 text-sky-700",
+  },
+];
+
+function formatStatValue(key: keyof StaffStats, stats: StaffStats): string {
+  if (key === "totalFundingPoisha") {
+    return formatFunding(stats.totalFundingPoisha);
+  }
+  if (key === "totalDonors") {
+    return stats.totalDonors.toLocaleString("en-US");
+  }
+  return stats.totalRequests.toLocaleString("en-US");
+}
+
+function OverviewLoading({ role }: { role: DashboardRole }) {
+  if (role === "donor") {
+    return (
+      <section
+        aria-label="Loading your recent donation requests"
+        className="overflow-hidden rounded-3xl border border-stone-300/70 bg-white p-5 shadow-[0_20px_50px_-40px_rgba(41,37,36,0.45)] sm:p-6"
+      >
+        <div className="flex animate-pulse flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-2.5">
+            <div className="h-3 w-24 rounded-full bg-[#E2E1D8]" />
+            <div className="h-5 w-56 rounded-lg bg-[#E2E1D8]" />
+            <div className="h-3 w-72 max-w-full rounded-full bg-[#EBECE4]" />
+          </div>
+          <div className="h-10 w-44 rounded-xl bg-[#EBECE4]" />
+        </div>
+        <div className="mt-6 space-y-3">
+          {[0, 1, 2].map((row) => (
+            <div
+              key={row}
+              className="h-16 animate-pulse rounded-2xl border border-stone-200/80 bg-[#F7F7F2]"
+            />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <div
+      aria-label="Loading dashboard statistics"
+      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+    >
+      {[0, 1, 2].map((card) => (
+        <div
+          key={card}
+          className="animate-pulse rounded-3xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)] sm:p-6"
+        >
+          <div className="size-12 rounded-2xl bg-[#EBECE4]" />
+          <div className="mt-5 h-9 w-28 rounded-lg bg-[#E2E1D8]" />
+          <div className="mt-2 h-4 w-36 rounded-full bg-[#EBECE4]" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OverviewError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EBECE4] text-stone-600">
-        <Icon className="size-4" aria-hidden="true" />
-      </span>
-      <div className="min-w-0">
-        <dt className="text-[11px] font-medium tracking-[0.12em] text-stone-500 uppercase">
-          {label}
-        </dt>
-        <dd
-          title={value}
-          className={cn(
-            "mt-0.5 truncate text-sm font-medium",
-            muted ? "text-stone-400" : "text-stone-900",
-          )}
-        >
-          {value}
-        </dd>
+    <section
+      role="alert"
+      className="flex flex-col items-start gap-4 rounded-3xl border border-red-200 bg-white p-6 shadow-[0_20px_50px_-40px_rgba(41,37,36,0.45)] sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex items-start gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+          <AlertTriangle className="size-5" aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="text-base font-semibold text-stone-950">
+            We couldn&apos;t load your dashboard
+          </h2>
+          <p className="mt-1 text-sm leading-relaxed text-stone-600">
+            {message}
+          </p>
+        </div>
       </div>
-    </div>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={onRetry}
+        className="h-10 rounded-xl border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-[#EBECE4]"
+      >
+        <RefreshCw className="size-4" aria-hidden="true" />
+        Try again
+      </Button>
+    </section>
   );
 }
 
 export function DashboardOverview() {
   const user = useDashboardUser();
-  const groups = getDashboardNavGroups(user.role);
-  const shortcuts = groups
-    .flatMap((group) => group.items)
-    .filter((item) => item.href !== "/dashboard");
-  const firstName = getFirstName(user.name);
-  const location = getUserLocation(user);
-  const primaryAction = PRIMARY_ACTIONS[user.role];
-  const secondaryAction = SECONDARY_ACTIONS[user.role];
-  const PrimaryIcon = primaryAction.icon;
-  const SecondaryIcon = secondaryAction.icon;
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [requests, setRequests] = useState<DonationRequest[]>([]);
+
+  const applyOverviewResult = useCallback((result: OverviewResult) => {
+    if (!result.ok) {
+      setState({ status: "error", message: result.message });
+      return;
+    }
+
+    if (result.data.role === "donor") {
+      setRequests(result.data.recentRequests);
+    }
+    setState({ status: "ready", data: result.data });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void requestOverview().then((result) => {
+      if (!cancelled) applyOverviewResult(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyOverviewResult, user.id, user.role]);
+
+  const handleRetry = useCallback(() => {
+    setState({ status: "loading" });
+    void requestOverview().then(applyOverviewResult);
+  }, [applyOverviewResult]);
+
+  const handleRequestUpdated = useCallback((updated: DonationRequest) => {
+    setRequests((current) =>
+      current.map((request) =>
+        request.id === updated.id ? updated : request,
+      ),
+    );
+  }, []);
+
+  const handleRequestDeleted = useCallback((id: string) => {
+    setRequests((current) => current.filter((request) => request.id !== id));
+  }, []);
+
+  const RoleIcon = ROLE_ICONS[user.role];
+  const isDonor = user.role === "donor";
+  const staffStats =
+    state.status === "ready" && state.data.role !== "donor"
+      ? state.data.stats
+      : null;
 
   return (
     <div className="space-y-6">
@@ -139,7 +269,7 @@ export function DashboardOverview() {
           className="pointer-events-none absolute top-8 -right-4 size-40 rounded-full border-[22px] border-[#E2E1D8]"
         />
 
-        <div className="relative flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+        <div className="relative flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-red-200/80 bg-red-50/70 px-3 py-1 text-[11px] font-semibold tracking-[0.16em] text-red-700 uppercase">
               <span
@@ -150,57 +280,64 @@ export function DashboardOverview() {
             </div>
 
             <h2 className="mt-4 text-2xl font-bold tracking-tight text-stone-950 sm:text-[28px] sm:leading-tight">
-              Welcome back, {firstName}.
+              Welcome back, {user.name}.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:text-[15px]">
-              {ROLE_INTRO[user.role]}
+              You&apos;re signed in as a{" "}
+              <span className="font-semibold text-stone-900">
+                {ROLE_LABELS[user.role]}
+              </span>
+              . {ROLE_INTRO[user.role]}
             </p>
 
-            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
-              <Link
-                href={primaryAction.href}
-                className={cn(
-                  buttonVariants({ size: "lg" }),
-                  "h-11 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white shadow-[0_12px_24px_-14px_rgba(185,28,28,0.9)] hover:bg-red-700",
-                )}
-              >
-                <PrimaryIcon className="size-4" aria-hidden="true" />
-                {primaryAction.label}
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-              <Link
-                href={secondaryAction.href}
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "lg" }),
-                  "h-11 rounded-xl border-stone-300 bg-white px-5 text-sm font-semibold text-stone-800 hover:bg-[#EBECE4] hover:text-stone-950",
-                )}
-              >
-                <SecondaryIcon className="size-4" aria-hidden="true" />
-                {secondaryAction.label}
-              </Link>
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/85 bg-[#F7F7F2] px-3 py-1.5 text-xs font-semibold text-stone-800">
+                <RoleIcon
+                  className="size-3.5 text-red-600"
+                  aria-hidden="true"
+                />
+                Role: {ROLE_LABELS[user.role]}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-emerald-500"
+                />
+                Active account
+              </span>
             </div>
           </div>
 
           <div className="relative hidden shrink-0 lg:block" aria-hidden="true">
             <div className="flex size-32 flex-col items-center justify-center rounded-full border border-stone-300/80 bg-[#EBECE4] text-stone-900 shadow-inner lg:size-36">
-              {user.bloodGroup ? (
-                <>
-                  <Droplet className="size-5 fill-red-600 text-red-600" />
-                  <span className="mt-1 text-3xl font-bold tracking-tight">
-                    {user.bloodGroup}
-                  </span>
-                  <span className="text-[10px] font-semibold tracking-[0.18em] text-stone-500 uppercase">
-                    Blood group
-                  </span>
-                </>
+              {isDonor ? (
+                user.bloodGroup ? (
+                  <>
+                    <Droplet className="size-5 fill-red-600 text-red-600" />
+                    <span className="mt-1 text-3xl font-bold tracking-tight">
+                      {user.bloodGroup}
+                    </span>
+                    <span className="text-[10px] font-semibold tracking-[0.18em] text-stone-500 uppercase">
+                      Blood group
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <HeartHandshake className="size-7 text-red-600" />
+                    <span className="mt-2 text-sm font-semibold">Donor</span>
+                    <span className="text-[10px] font-semibold tracking-[0.18em] text-stone-500 uppercase">
+                      Member
+                    </span>
+                  </>
+                )
               ) : (
                 <>
-                  <HeartHandshake className="size-7 text-red-600" />
+                  <RoleIcon className="size-7 text-red-600" />
                   <span className="mt-2 text-sm font-semibold">
                     {ROLE_LABELS[user.role]}
                   </span>
                   <span className="text-[10px] font-semibold tracking-[0.18em] text-stone-500 uppercase">
-                    Member
+                    Operations
                   </span>
                 </>
               )}
@@ -209,116 +346,67 @@ export function DashboardOverview() {
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <section className="rounded-3xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)] sm:p-6 lg:col-span-8">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-stone-500 uppercase">
-                Shortcuts
-              </p>
-              <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-950">
-                Your workspace
-              </h2>
-            </div>
-            <span className="rounded-full border border-stone-200 bg-[#EBECE4]/70 px-2.5 py-1 text-[11px] font-semibold text-stone-600">
-              {shortcuts.length} places
-            </span>
-          </div>
+      {state.status === "loading" ? <OverviewLoading role={user.role} /> : null}
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {shortcuts.map((item) => {
-              const Icon = item.icon;
+      {state.status === "error" ? (
+        <OverviewError message={state.message} onRetry={handleRetry} />
+      ) : null}
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="group flex flex-col rounded-2xl border border-stone-200/90 bg-[#F7F7F2] p-4 outline-none transition hover:border-red-200 hover:bg-white hover:shadow-[0_16px_35px_-28px_rgba(41,37,36,0.45)] focus-visible:ring-3 focus-visible:ring-red-600/30"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-[#E2E1D8] text-stone-800 transition-colors group-hover:bg-red-600 group-hover:text-white">
-                      <Icon className="size-[18px]" aria-hidden="true" />
-                    </span>
-                    <ArrowUpRight
-                      className="size-4 text-stone-400 transition group-hover:text-red-600"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <p className="mt-4 text-sm font-semibold text-stone-950">
-                    {item.label}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                    {item.description}
-                  </p>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-
-        <aside className="space-y-6 lg:col-span-4">
-          <section className="rounded-3xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)] sm:p-6">
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-stone-500 uppercase">
-              Account
-            </p>
-            <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-950">
-              At a glance
-            </h2>
-
-            <dl className="mt-5 space-y-4">
-              <SnapshotRow
-                icon={ShieldCheck}
-                label="Role"
-                value={ROLE_LABELS[user.role]}
-              />
-              <SnapshotRow
-                icon={Droplet}
-                label="Blood group"
-                value={user.bloodGroup ?? "Not added yet"}
-                muted={!user.bloodGroup}
-              />
-              <SnapshotRow
-                icon={MapPin}
-                label="Location"
-                value={location ?? "Not added yet"}
-                muted={!location}
-              />
-              <SnapshotRow
-                icon={Mail}
-                label="Email"
-                value={user.email || "Not added yet"}
-                muted={!user.email}
-              />
-            </dl>
-
+      {state.status === "ready" && isDonor && requests.length > 0 ? (
+        <DonationRequestsSection
+          requests={requests}
+          viewerRole="donor"
+          onUpdated={handleRequestUpdated}
+          onDeleted={handleRequestDeleted}
+          eyebrow="Recent activity"
+          title="Recent Donation Requests"
+          description="Your 3 most recent requests, with quick actions to keep them up to date."
+          headerAction={
             <Link
-              href="/dashboard/profile"
-              className="mt-5 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-red-700 transition-colors hover:text-red-800 focus-visible:ring-3 focus-visible:ring-red-600/30 focus-visible:outline-none"
+              href="/dashboard/my-donation-requests"
+              className={cn(
+                buttonVariants({ size: "sm" }),
+                "h-10 w-fit rounded-xl bg-red-600 px-4 text-sm font-semibold text-white shadow-[0_10px_20px_-14px_rgba(185,28,28,0.9)] hover:bg-red-700",
+              )}
             >
-              View profile
-              <ArrowRight className="size-3.5" aria-hidden="true" />
+              View My All Request
+              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
-          </section>
+          }
+        />
+      ) : null}
 
-          <section className="relative overflow-hidden rounded-3xl border border-stone-400/30 bg-[#E2E1D8] p-5 sm:p-6">
-            <div
-              aria-hidden="true"
-              className="absolute -top-10 -right-8 size-28 rounded-full border-[14px] border-white/30"
-            />
-            <span className="relative flex size-10 items-center justify-center rounded-xl bg-white text-red-600 shadow-xs">
-              <HeartPulse className="size-5" aria-hidden="true" />
-            </span>
-            <h2 className="relative mt-4 text-base font-semibold tracking-tight text-stone-950">
-              In an emergency, call first.
-            </h2>
-            <p className="relative mt-2 text-xs leading-relaxed text-stone-700">
-              BloodBridge helps coordinate donors and requests. It does not
-              replace emergency care. For a life-threatening emergency, call
-              999 or go to the nearest emergency department.
-            </p>
-          </section>
-        </aside>
-      </div>
+      {state.status === "ready" && staffStats ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {STAT_CARDS.map((card) => {
+            const Icon = card.icon;
+            return (
+              <article
+                key={card.key}
+                className="rounded-3xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)] sm:p-6"
+              >
+                <span
+                  className={cn(
+                    "flex size-12 items-center justify-center rounded-2xl",
+                    card.accentClassName,
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                <p className="mt-5 text-3xl font-bold tracking-tight text-stone-950 tabular-nums">
+                  {formatStatValue(card.key, staffStats)}
+                </p>
+                <h2 className="mt-1.5 text-sm font-semibold text-stone-900">
+                  {card.title}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-stone-500">
+                  {card.caption}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }

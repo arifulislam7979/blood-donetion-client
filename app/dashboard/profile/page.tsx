@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ProfileSummary } from "@/components/dashboard/profile-summary";
+import { ProfileForm } from "@/components/dashboard/profile-form";
 
 export const instant = false;
 
@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function DashboardProfilePage() {
-  return <ProfileSummary />;
+  return <ProfileForm />;
 }

@@ -1,0 +1,139 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { DEFAULT_PAGE_SIZE, type PaginationMeta } from "@/lib/pagination";
+import type {
+  AccountStatusFilter,
+  AdminUser,
+  AdminUserListResponse,
+} from "@/lib/users";
+
+export type UsersListState =
+  | { status: "loading" }
+  | { status: "ready"; users: AdminUser[]; pagination: PaginationMeta }
+  | { status: "error"; message: string };
+
+type FetchResult =
+  | { ok: true; users: AdminUser[]; pagination: PaginationMeta }
+  | { ok: false; message: string };
+
+async function fetchUsersPage(options: {
+  status: AccountStatusFilter;
+  page: number;
+  pageSize: number;
+  signal: AbortSignal;
+}): Promise<FetchResult> {
+  const params = new URLSearchParams({
+    page: String(options.page),
+    pageSize: String(options.pageSize),
+  });
+  if (options.status !== "all") {
+    params.set("status", options.status);
+  }
+
+  try {
+    const response = await fetch(`/api/users?${params.toString()}`, {
+      cache: "no-store",
+      signal: options.signal,
+    });
+    const body = (await response.json().catch(() => null)) as
+      | (Partial<AdminUserListResponse> & { error?: string })
+      | null;
+
+    if (
+      !response.ok ||
+      !body ||
+      !Array.isArray(body.users) ||
+      !body.pagination
+    ) {
+      return {
+        ok: false,
+        message: body?.error || "Please check your connection and try again.",
+      };
+    }
+
+    return {
+      ok: true,
+      users: body.users,
+      pagination: body.pagination,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "Please check your connection and try again.",
+    };
+  }
+}
+
+export function useUsersList(pageSize = DEFAULT_PAGE_SIZE) {
+  const [statusFilter, setStatusFilter] =
+    useState<AccountStatusFilter>("all");
+  const [page, setPage] = useState(1);
+  const [state, setState] = useState<UsersListState>({ status: "loading" });
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void fetchUsersPage({
+      status: statusFilter,
+      page,
+      pageSize,
+      signal: controller.signal,
+    }).then((result) => {
+      if (controller.signal.aborted) return;
+
+      if (!result.ok) {
+        setState({ status: "error", message: result.message });
+        return;
+      }
+
+      const { pagination } = result;
+      if (pagination.total > 0 && page > pagination.totalPages) {
+        setState({ status: "loading" });
+        setPage(pagination.totalPages);
+        return;
+      }
+
+      setState({ status: "ready", users: result.users, pagination });
+    });
+
+    return () => controller.abort();
+  }, [page, pageSize, refreshKey, statusFilter]);
+
+  const changeStatusFilter = useCallback(
+    (next: AccountStatusFilter) => {
+      if (next === statusFilter) return;
+      setState({ status: "loading" });
+      setStatusFilter(next);
+      setPage(1);
+    },
+    [statusFilter],
+  );
+
+  const changePage = useCallback((nextPage: number) => {
+    if (nextPage < 1) return;
+    setState({ status: "loading" });
+    setPage(nextPage);
+  }, []);
+
+  const retry = useCallback(() => {
+    setState({ status: "loading" });
+    setRefreshKey((key) => key + 1);
+  }, []);
+
+  const refresh = useCallback(() => {
+    setState({ status: "loading" });
+    setRefreshKey((key) => key + 1);
+  }, []);
+
+  return {
+    statusFilter,
+    page,
+    state,
+    changeStatusFilter,
+    changePage,
+    retry,
+    refresh,
+  };
+}

@@ -1,10 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Droplet, Menu, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  ChevronDown,
+  Droplet,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  User as UserIcon,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { authClient, useSession } from "@/lib/auth-client";
+import Image from "next/image";
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -15,7 +25,52 @@ const navLinks = [
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const user = session?.user as
+    | {
+        name?: string;
+        email?: string;
+        image?: string | null;
+        avatar?: string | null;
+        role?: string;
+      }
+    | undefined;
+
+  const avatarUrl = user?.avatar || user?.image || "";
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
+        setAvatarMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  async function handleSignOut() {
+    setIsLoggingOut(true);
+    try {
+      await authClient.signOut();
+      setAvatarMenuOpen(false);
+      setMobileMenuOpen(false);
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -57,14 +112,83 @@ export default function Navbar() {
           })}
         </nav>
 
-        {/* Desktop Auth Actions */}
+        {/* Desktop Auth / User Avatar Dropdown */}
         <div className="hidden items-center gap-2.5 md:flex">
-          <Button variant="ghost">
-            <Link href="/login">Login</Link>
-          </Button>
-          <Button className="bg-red-600 text-white hover:bg-red-700">
-            <Link href="/register">Join as Donor</Link>
-          </Button>
+          {isPending ? (
+            <div className="h-9 w-9 animate-pulse rounded-full bg-muted" />
+          ) : user ? (
+            <div className="relative" ref={dropdownRef}>
+              <button
+                type="button"
+                onClick={() => setAvatarMenuOpen((prev) => !prev)}
+                aria-expanded={avatarMenuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-2 rounded-full border border-border/80 bg-background p-1 pr-2.5 shadow-sm transition hover:border-red-300 focus:outline-none"
+              >
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={user.name || "User avatar"}
+                    className="h-8 w-8 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-600">
+                    <UserIcon className="h-4 w-4" />
+                  </span>
+                )}
+                <span className="max-w-[120px] truncate text-sm font-medium text-foreground">
+                  {user.name || "Account"}
+                </span>
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              </button>
+
+              {avatarMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-background py-1.5 shadow-lg"
+                >
+                  <div className="border-b border-border/60 px-4 py-2.5">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {user.name || "User"}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {user.email}
+                    </p>
+                  </div>
+
+                  <Link
+                    href="/dashboard"
+                    role="menuitem"
+                    onClick={() => setAvatarMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-foreground transition hover:bg-muted"
+                  >
+                    <LayoutDashboard className="h-4 w-4 text-red-600" />
+                    <span>Dashboard</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isLoggingOut}
+                    onClick={handleSignOut}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>{isLoggingOut ? "Signing out..." : "Sign Out"}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <Button variant="ghost">
+                <Link href="/login">Login</Link>
+              </Button>
+              <Button className="bg-red-600 text-white hover:bg-red-700">
+                <Link href="/register">Join as Donor</Link>
+              </Button>
+            </>
+          )}
         </div>
 
         {/* Mobile Menu Button */}
@@ -110,16 +234,72 @@ export default function Navbar() {
           </nav>
 
           <div className="mt-4 flex flex-col gap-2 border-t border-border/60 pt-4">
-            <Button variant="outline" className="w-full">
-              <Link href="/login" onClick={() => setMobileMenuOpen(false)}>
-                Login
-              </Link>
-            </Button>
-            <Button className="w-full bg-red-600 text-white hover:bg-red-700">
-              <Link href="/register" onClick={() => setMobileMenuOpen(false)}>
-                Join as Donor
-              </Link>
-            </Button>
+            {isPending ? (
+              <div className="h-10 w-full animate-pulse rounded-md bg-muted" />
+            ) : user ? (
+              <>
+                <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-3 py-2.5">
+                  {avatarUrl ? (
+                    <Image
+                      src={avatarUrl}
+                      alt={user.name || "User avatar"}
+                      width={36}
+                      height={36}
+                      unoptimized
+                      className="h-9 w-9 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-red-50 text-red-600">
+                      <UserIcon className="h-4 w-4" />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {user.name || "User"}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
+
+                <Button variant="outline" className="w-full justify-start">
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <LayoutDashboard className="mr-2 h-4 w-4 text-red-600" />
+                    Dashboard
+                  </Link>
+                </Button>
+
+                <Button
+                  variant="destructive"
+                  disabled={isLoggingOut}
+                  onClick={handleSignOut}
+                  className="w-full justify-start"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  {isLoggingOut ? "Signing out..." : "Sign Out"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" className="w-full">
+                  <Link href="/login" onClick={() => setMobileMenuOpen(false)}>
+                    Login
+                  </Link>
+                </Button>
+                <Button className="w-full bg-red-600 text-white hover:bg-red-700">
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Join as Donor
+                  </Link>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       )}
