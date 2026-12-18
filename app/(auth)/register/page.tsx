@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Droplet,
+  Eye,
+  EyeOff,
   HeartHandshake,
   Lock,
   Mail,
@@ -14,10 +16,11 @@ import {
   User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+import { uploadToImageBB } from "@/lib/uploadImageBB";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 
-// Replace or extend with full data from https://github.com/nuhil/bangladesh-geocode
 const UPAZILAS_BY_DISTRICT: Record<string, string[]> = {
   Kurigram: ["Kurigram Sadar", "Ulipur", "Nageshwari", "Bhuruangamari", "Rajarhat"],
   Dhaka: ["Dhamrai", "Dohar", "Keraniganj", "Nawabganj", "Savar"],
@@ -39,6 +42,8 @@ export default function RegisterPage() {
   );
   const [password, setPassword] = useState("");
   const [confirm_password, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -46,28 +51,6 @@ export default function RegisterPage() {
     setDistrict(nextDistrict);
     const firstUpazila = UPAZILAS_BY_DISTRICT[nextDistrict]?.[0] ?? "";
     setUpazila(firstUpazila);
-  }
-
-  async function uploadToImageBB(file: File): Promise<string> {
-    const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
-    if (!apiKey) {
-      throw new Error("ImageBB API key is missing in environment variables.");
-    }
-
-    const formData = new FormData();
-    formData.append("image", file);
-
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${apiKey}`, {
-      method: "POST",
-      body: formData,
-    });
-
-    const data = await res.json();
-    if (!res.ok || !data?.success || !data?.data?.display_url) {
-      throw new Error("Failed to upload avatar image to ImageBB.");
-    }
-
-    return data.data.display_url as string;
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -92,35 +75,36 @@ export default function RegisterPage() {
         avatarUrl = await uploadToImageBB(avatarFile);
       }
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-      const res = await fetch(`${apiUrl}/auth/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          avatar: avatarUrl,
-          bloodGroup,
-          district,
-          upazila,
-          password,
-          role: "donor",
-          status: "active",
-        }),
-      });
+      const payload: Record<string, unknown> = {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        image: avatarUrl,
+        avatar: avatarUrl,
+        bloodGroup,
+        district,
+        upazila,
+        callbackURL: "/dashboard",
+      };
 
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data?.message || "Registration failed. Please try again.");
+      const { error } = await authClient.signUp.email(
+        payload as Parameters<typeof authClient.signUp.email>[0]
+      );
+
+      if (error) {
+        setErrorMsg(
+          error.message || "Registration failed. Please try again."
+        );
         return;
       }
 
-      router.push("/login");
+      router.push("/");
       router.refresh();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Something went wrong during registration."
+        err instanceof Error
+          ? err.message
+          : "Something went wrong during registration."
       );
     } finally {
       setIsSubmitting(false);
@@ -331,13 +315,26 @@ export default function RegisterPage() {
                     <input
                       id="reg-password"
                       name="password"
-                      type="password"
+                      type={showPassword ? "text" : "password"}
                       required
                       value={password}
+                      autoComplete="new-password"
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter password"
-                      className="w-full rounded-xl border border-stone-300 bg-[#EBECE4]/40 py-2.5 pr-3.5 pl-10 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-stone-300 bg-[#EBECE4]/40 py-2.5 pr-11 pl-10 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-stone-500 transition hover:text-stone-800 focus:outline-none"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
 
@@ -350,13 +347,29 @@ export default function RegisterPage() {
                     <input
                       id="reg-confirm-password"
                       name="confirm_password"
-                      type="password"
+                      type={showConfirmPassword ? "text" : "password"}
                       required
                       value={confirm_password}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Confirm password"
-                      className="w-full rounded-xl border border-stone-300 bg-[#EBECE4]/40 py-2.5 pr-3.5 pl-10 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-stone-300 bg-[#EBECE4]/40 py-2.5 pr-11 pl-10 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={
+                        showConfirmPassword
+                          ? "Hide confirm password"
+                          : "Show confirm password"
+                      }
+                      className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-stone-500 transition hover:text-stone-800 focus:outline-none"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>
