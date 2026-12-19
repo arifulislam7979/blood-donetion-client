@@ -17,11 +17,11 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
-  formatFunding,
   type DashboardOverviewData,
   type DonationRequest,
   type StaffStats,
 } from "@/lib/donation-requests";
+import { formatFundingAmount } from "@/lib/funding";
 import {
   ROLE_LABELS,
   ROLE_WORKSPACE_LABELS,
@@ -97,7 +97,7 @@ const STAT_CARDS: readonly StatCardConfig[] = [
     accentClassName: "bg-red-50 text-red-600",
   },
   {
-    key: "totalFundingPoisha",
+    key: "totalFunding",
     title: "Total Funding",
     caption: "Verified paid contributions",
     icon: HandCoins,
@@ -113,8 +113,8 @@ const STAT_CARDS: readonly StatCardConfig[] = [
 ];
 
 function formatStatValue(key: keyof StaffStats, stats: StaffStats): string {
-  if (key === "totalFundingPoisha") {
-    return formatFunding(stats.totalFundingPoisha);
+  if (key === "totalFunding") {
+    return formatFundingAmount(stats.totalFunding);
   }
   if (key === "totalDonors") {
     return stats.totalDonors.toLocaleString("en-US");

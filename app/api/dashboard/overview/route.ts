@@ -6,12 +6,13 @@ import {
   getRecentRequestsForDonor,
   getStaffStats,
 } from "@/lib/server/donation-requests";
+import { fetchFundingTotalFromApi } from "@/lib/server/fundings";
 import type {
   DonorOverviewData,
   StaffOverviewData,
 } from "@/lib/donation-requests";
 
-export async function GET() {
+export async function GET(request: Request) {
   const authResult = await requireActiveApiUser();
   if (!authResult.ok) return authResult.response;
 
@@ -24,10 +25,16 @@ export async function GET() {
       return Response.json(data);
     }
 
-    const stats = await getStaffStats();
+    const [totalFunding, staffCounts] = await Promise.all([
+      fetchFundingTotalFromApi(request.headers.get("cookie")),
+      getStaffStats(),
+    ]);
     const data: StaffOverviewData = {
       role: user.role,
-      stats,
+      stats: {
+        ...staffCounts,
+        totalFunding,
+      },
     };
     return Response.json(data);
   } catch {

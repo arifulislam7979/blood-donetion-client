@@ -275,35 +275,18 @@ export async function deleteDonationRequest(
   return result.deletedCount > 0;
 }
 
-export async function getStaffStats(): Promise<StaffStats> {
+export async function getStaffStats(): Promise<
+  Omit<StaffStats, "totalFunding">
+> {
   const db = getDb();
 
-  const [totalDonors, totalRequests, fundingTotals] = await Promise.all([
+  const [totalDonors, totalRequests] = await Promise.all([
     db.collection("user").countDocuments({ role: "donor" }),
     collection().countDocuments({}),
-    db
-      .collection("fundings")
-      .aggregate<{ total: number }>([
-        { $match: { status: "paid" } },
-        {
-          $group: {
-            _id: null,
-            total: { $sum: { $ifNull: ["$amountPoisha", 0] } },
-          },
-        },
-      ])
-      .toArray(),
   ]);
-
-  const fundingValue = fundingTotals[0]?.total;
-  const totalFundingPoisha =
-    typeof fundingValue === "number" && Number.isFinite(fundingValue)
-      ? Math.round(fundingValue)
-      : 0;
 
   return {
     totalDonors,
-    totalFundingPoisha,
     totalRequests,
   };
 }

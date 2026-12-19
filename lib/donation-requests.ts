@@ -119,7 +119,7 @@ export type DonorOverviewData = {
 
 export type StaffStats = {
   totalDonors: number;
-  totalFundingPoisha: number;
+  totalFunding: number;
   totalRequests: number;
 };
 
@@ -292,12 +292,4 @@ export function formatDonationTime(value: string): string {
   const suffix = hours >= 12 ? "PM" : "AM";
   const displayHour = hours % 12 === 0 ? 12 : hours % 12;
   return `${displayHour}:${String(minutes).padStart(2, "0")} ${suffix}`;
-}
-
-export function formatFunding(amountPoisha: number): string {
-  const amount = Number.isFinite(amountPoisha) ? amountPoisha / 100 : 0;
-  return `৳${new Intl.NumberFormat("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount)}`;
 }

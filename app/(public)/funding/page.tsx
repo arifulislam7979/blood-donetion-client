@@ -4,6 +4,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -33,36 +34,102 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PaginationControls } from "@/components/dashboard/pagination-controls";
 import { useDashboardSession } from "@/hooks/use-dashboard-session";
+import { apiUrl } from "@/lib/api";
 import { getInitials } from "@/lib/dashboard-user";
-import { formatFunding } from "@/lib/donation-requests";
 import {
-  FUNDING_PRESETS_TAKA,
-  MAX_FUNDING_TAKA,
-  MIN_FUNDING_TAKA,
+  FUNDING_PRESETS_USD,
+  MAX_FUNDING_USD,
+  MIN_FUNDING_USD,
+  formatFundingAmount,
   formatFundingDate,
   type Funding,
-  type FundingListResponse,
 } from "@/lib/funding";
-import type { PaginationMeta } from "@/lib/pagination";
-
-const PAGE_SIZE = 10;
 
 type FundingListState =
   | { status: "loading" }
-  | {
-      status: "ready";
-      fundings: Funding[];
-      pagination: PaginationMeta;
-      totalPaidPoisha: number;
-    }
+  | { status: "ready"; fundings: Funding[]; totalAmount: number }
   | { status: "error"; message: string };
 
 type Notice = {
   tone: "success" | "error" | "info";
   message: string;
 };
+
+type ApiBody = {
+  success?: boolean;
+  message?: string;
+  error?: string;
+  url?: string;
+  data?: unknown;
+  funding?: unknown;
+  fundings?: unknown;
+  totalAmount?: unknown;
+};
+
+function parseFunding(value: unknown): Funding | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+
+  const item = value as Record<string, unknown>;
+  const rawId = typeof item.id === "string" ? item.id : "";
+  const rawObjectId = typeof item._id === "string" ? item._id : "";
+  const userName =
+    typeof item.userName === "string" && item.userName.trim()
+      ? item.userName
+      : "BloodBridge supporter";
+  const amountValue =
+    typeof item.amount === "number" ? item.amount : Number(item.amount);
+  if (!Number.isFinite(amountValue) || amountValue <= 0) return null;
+
+  const createdAt =
+    typeof item.createdAt === "string" ? item.createdAt : "";
+
+  return {
+    id: rawId || rawObjectId || `${userName}-${createdAt}-${amountValue}`,
+    userId: typeof item.userId === "string" ? item.userId : "",
+    userName,
+    userEmail: typeof item.userEmail === "string" ? item.userEmail : "",
+    amount: amountValue,
+    currency: typeof item.currency === "string" ? item.currency : "usd",
+    stripeSessionId:
+      typeof item.stripeSessionId === "string" ? item.stripeSessionId : "",
+    status: typeof item.status === "string" ? item.status : "paid",
+    createdAt,
+  };
+}
+
+function normalizeFundingList(body: ApiBody | null): {
+  fundings: Funding[];
+  totalAmount: number;
+} | null {
+  if (!body) return null;
+
+  const rawList = Array.isArray(body.fundings)
+    ? body.fundings
+    : Array.isArray(body.data)
+      ? body.data
+      : null;
+  if (!rawList) return null;
+
+  const fundings = rawList
+    .map(parseFunding)
+    .filter((funding): funding is Funding => funding !== null);
+
+  const summed =
+    Math.round(
+      fundings.reduce(
+        (sum, funding) =>
+          sum + (Number.isFinite(funding.amount) ? funding.amount : 0),
+        0,
+      ) * 100,
+    ) / 100;
+  const totalAmount =
+    typeof body.totalAmount === "number" && Number.isFinite(body.totalAmount)
+      ? body.totalAmount
+      : summed;
+
+  return { fundings, totalAmount };
+}
 
 function PageFrame({ children }: { children: ReactNode }) {
   return (
@@ -190,7 +257,7 @@ function GiveFundDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [amount, setAmount] = useState("500");
+  const [amount, setAmount] = useState("10");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -201,39 +268,55 @@ function GiveFundDialog({
     const numericAmount = Number(amount);
     if (
       !Number.isFinite(numericAmount) ||
-      numericAmount < MIN_FUNDING_TAKA ||
-      numericAmount > MAX_FUNDING_TAKA
+      numericAmount < MIN_FUNDING_USD ||
+      numericAmount > MAX_FUNDING_USD
     ) {
       setError(
-        `Enter an amount between ৳${MIN_FUNDING_TAKA} and ৳${MAX_FUNDING_TAKA.toLocaleString("en-US")}.`,
+        `Enter an amount between $${MIN_FUNDING_USD.toLocaleString("en-US")} and $${MAX_FUNDING_USD.toLocaleString("en-US")}.`,
       );
       return;
     }
+
+    const roundedAmount = Math.round(numericAmount * 100) / 100;
 
     setError(null);
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/funding/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountTaka: numericAmount }),
-      });
-      const body = (await response.json().catch(() => null)) as {
-        url?: string;
-        error?: string;
-      } | null;
+      const response = await fetch(
+        apiUrl("/fundings/create-checkout-session"),
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: roundedAmount }),
+        },
+      );
+      const body = (await response.json().catch(() => null)) as
+        | ApiBody
+        | null;
+      const nestedData =
+        body?.data && typeof body.data === "object" && !Array.isArray(body.data)
+          ? (body.data as { url?: unknown })
+          : null;
+      const checkoutUrl =
+        typeof body?.url === "string"
+          ? body.url
+          : typeof nestedData?.url === "string"
+            ? nestedData.url
+            : null;
 
-      if (!response.ok || !body?.url) {
+      if (!response.ok || !checkoutUrl) {
         setError(
-          body?.error ||
+          body?.message ||
+            body?.error ||
             "We couldn't start the payment. Please check your connection and try again.",
         );
         setIsSubmitting(false);
         return;
       }
 
-      window.location.assign(body.url);
+      window.location.assign(checkoutUrl);
     } catch {
       setError(
         "We couldn't start the payment. Please check your connection and try again.",
@@ -268,10 +351,10 @@ function GiveFundDialog({
 
           <div className="grid gap-2.5">
             <Label htmlFor="funding-amount" className="text-stone-700">
-              Contribution amount (BDT)
+              Contribution amount (USD)
             </Label>
             <div className="grid grid-cols-4 gap-2">
-              {FUNDING_PRESETS_TAKA.map((preset) => {
+              {FUNDING_PRESETS_USD.map((preset) => {
                 const isSelected = Number(amount) === preset;
                 return (
                   <button
@@ -288,23 +371,23 @@ function GiveFundDialog({
                         : "border-stone-300 bg-white text-stone-700 hover:bg-[#EBECE4]"
                     }`}
                   >
-                    ৳{preset.toLocaleString("en-US")}
+                    ${preset}
                   </button>
                 );
               })}
             </div>
             <div className="relative">
               <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-semibold text-stone-500">
-                ৳
+                $
               </span>
               <Input
                 id="funding-amount"
                 name="amount"
                 type="number"
                 required
-                min={MIN_FUNDING_TAKA}
-                max={MAX_FUNDING_TAKA}
-                step="1"
+                min={MIN_FUNDING_USD}
+                max={MAX_FUNDING_USD}
+                step="0.01"
                 inputMode="decimal"
                 value={amount}
                 disabled={isSubmitting}
@@ -316,9 +399,9 @@ function GiveFundDialog({
               />
             </div>
             <p className="text-xs text-stone-500">
-              Choose a preset or enter a custom amount between ৳
-              {MIN_FUNDING_TAKA} and ৳
-              {MAX_FUNDING_TAKA.toLocaleString("en-US")}.
+              Choose a preset or enter a custom amount between $
+              {MIN_FUNDING_USD.toLocaleString("en-US")} and $
+              {MAX_FUNDING_USD.toLocaleString("en-US")}.
             </p>
           </div>
 
@@ -337,9 +420,9 @@ function GiveFundDialog({
               aria-hidden="true"
             />
             <span>
-              You&apos;ll be redirected to SSLCommerz secure checkout to
-              complete your contribution. Your funding history updates once the
-              payment is verified.
+              You&apos;ll be redirected to Stripe secure checkout to complete
+              your contribution. Your funding history updates once the payment
+              is verified.
             </span>
           </div>
 
@@ -380,91 +463,139 @@ function GiveFundDialog({
   );
 }
 
-function getPaymentNotice(paymentStatus: string | null): Notice | null {
-  if (paymentStatus === "success") {
-    return {
-      tone: "success",
-      message:
-        "Thank you! Your contribution was verified and added to the fund.",
-    };
-  }
-  if (paymentStatus === "cancelled") {
-    return {
-      tone: "info",
-      message: "Payment was cancelled. You can give fund whenever you're ready.",
-    };
-  }
-  if (paymentStatus === "failed") {
-    return {
-      tone: "error",
-      message:
-        "We couldn't verify that payment. If money left your account, please contact support.",
-    };
-  }
-  return null;
-}
-
 function FundingContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const paymentStatus = searchParams.get("payment");
-  const notice = getPaymentNotice(paymentStatus);
+  const sessionId = searchParams.get("session_id");
+  const isCanceled = searchParams.get("canceled") === "true";
 
   const [giveFundOpen, setGiveFundOpen] = useState(false);
-  const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [state, setState] = useState<FundingListState>({ status: "loading" });
+  const [notice, setNotice] = useState<Notice | null>(() => {
+    if (sessionId) return null;
+    if (isCanceled) {
+      return {
+        tone: "info",
+        message:
+          "Payment was canceled. You can give fund whenever you're ready.",
+      };
+    }
+    return null;
+  });
+  const processedSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!paymentStatus) return;
-    window.history.replaceState({}, "", "/funding");
-  }, [paymentStatus]);
+    if (isCanceled && !sessionId) {
+      router.replace("/funding", { scroll: false });
+    }
+  }, [isCanceled, router, sessionId]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    if (processedSessionRef.current === sessionId) return;
+    processedSessionRef.current = sessionId;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    async function confirmPayment() {
+      try {
+        const response = await fetch(apiUrl("/fundings/confirm"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId }),
+          signal: controller.signal,
+        });
+        const body = (await response.json().catch(() => null)) as
+          | ApiBody
+          | null;
+
+        if (cancelled) return;
+
+        if (!response.ok) {
+          setNotice({
+            tone: "error",
+            message:
+              body?.message ||
+              body?.error ||
+              "We couldn't verify that payment. If money left your account, please contact support.",
+          });
+          return;
+        }
+
+        const confirmed = parseFunding(body?.funding ?? body?.data);
+        setNotice({
+          tone: "success",
+          message: confirmed
+            ? `Thank you! Your ${formatFundingAmount(confirmed.amount, confirmed.currency)} contribution was verified and added to the fund.`
+            : "Thank you! Your contribution was verified and added to the fund.",
+        });
+        setRefreshKey((key) => key + 1);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (cancelled) return;
+        setNotice({
+          tone: "error",
+          message:
+            "We couldn't verify that payment. Please check your connection and try again.",
+        });
+      } finally {
+        if (!cancelled) {
+          router.replace("/funding", { scroll: false });
+        }
+      }
+    }
+
+    void confirmPayment();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (processedSessionRef.current === sessionId) {
+        processedSessionRef.current = null;
+      }
+    };
+  }, [router, sessionId]);
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function load() {
-      setState({ status: "loading" });
-
       try {
-        const params = new URLSearchParams({
-          page: String(page),
-          pageSize: String(PAGE_SIZE),
-        });
-        const response = await fetch(`/api/funding?${params.toString()}`, {
+        const response = await fetch(apiUrl("/fundings"), {
+          method: "GET",
+          credentials: "include",
           cache: "no-store",
+          headers: { Accept: "application/json" },
           signal: controller.signal,
         });
         const body = (await response.json().catch(() => null)) as
-          | (FundingListResponse & { error?: string })
+          | ApiBody
           | null;
 
         if (controller.signal.aborted) return;
 
-        if (
-          !response.ok ||
-          !body ||
-          !Array.isArray(body.fundings) ||
-          !body.pagination ||
-          typeof body.totalPaidPoisha !== "number"
-        ) {
+        const normalized = response.ok ? normalizeFundingList(body) : null;
+        if (!normalized) {
           setState({
             status: "error",
             message:
-              body?.error || "Please check your connection and try again.",
+              body?.message ||
+              body?.error ||
+              "Please check your connection and try again.",
           });
-          return;
-        }
-
-        if (body.pagination.total > 0 && page > body.pagination.totalPages) {
-          setPage(body.pagination.totalPages);
           return;
         }
 
         setState({
           status: "ready",
-          fundings: body.fundings,
-          pagination: body.pagination,
-          totalPaidPoisha: body.totalPaidPoisha,
+          fundings: normalized.fundings,
+          totalAmount: normalized.totalAmount,
         });
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -480,9 +611,10 @@ function FundingContent() {
 
     void load();
     return () => controller.abort();
-  }, [page, refreshKey]);
+  }, [refreshKey]);
 
   const retry = useCallback(() => {
+    setState({ status: "loading" });
     setRefreshKey((key) => key + 1);
   }, []);
 
@@ -522,7 +654,7 @@ function FundingContent() {
               <HandCoins className="size-5" aria-hidden="true" />
             </span>
             <p className="mt-3 text-2xl font-bold tracking-tight text-stone-950 tabular-nums">
-              {formatFunding(state.totalPaidPoisha)}
+              {formatFundingAmount(state.totalAmount)}
             </p>
             <h2 className="mt-1 text-sm font-semibold text-stone-900">
               Total received
@@ -537,7 +669,7 @@ function FundingContent() {
               <UsersRound className="size-5" aria-hidden="true" />
             </span>
             <p className="mt-3 text-2xl font-bold tracking-tight text-stone-950 tabular-nums">
-              {state.pagination.total.toLocaleString("en-US")}
+              {state.fundings.length.toLocaleString("en-US")}
             </p>
             <h2 className="mt-1 text-sm font-semibold text-stone-900">
               Contributions
@@ -565,8 +697,8 @@ function FundingContent() {
           </div>
           {state.status === "ready" ? (
             <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-stone-300 bg-[#F7F7F2] px-3 py-1 text-xs font-semibold text-stone-700">
-              {state.pagination.total}{" "}
-              {state.pagination.total === 1 ? "entry" : "entries"}
+              {state.fundings.length}{" "}
+              {state.fundings.length === 1 ? "entry" : "entries"}
             </span>
           ) : null}
         </div>
@@ -627,67 +759,57 @@ function FundingContent() {
         ) : null}
 
         {state.status === "ready" && state.fundings.length > 0 ? (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] border-collapse text-left">
-                <caption className="sr-only">Funding history</caption>
-                <thead>
-                  <tr className="border-b border-stone-200 bg-[#F7F7F2]">
-                    {["User Name", "Amount", "Date"].map((heading) => (
-                      <th
-                        key={heading}
-                        scope="col"
-                        className="px-5 py-3 text-[10px] leading-tight font-semibold tracking-[0.08em] text-stone-500 uppercase first:pl-6 last:pr-6"
-                      >
-                        {heading}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.fundings.map((funding) => (
-                    <tr
-                      key={funding.id}
-                      className="border-b border-stone-200/80 transition-colors last:border-b-0 hover:bg-[#F7F7F2]/70"
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] border-collapse text-left">
+              <caption className="sr-only">Funding history</caption>
+              <thead>
+                <tr className="border-b border-stone-200 bg-[#F7F7F2]">
+                  {["User Name", "Amount", "Funding Date"].map((heading) => (
+                    <th
+                      key={heading}
+                      scope="col"
+                      className="px-5 py-3 text-[10px] leading-tight font-semibold tracking-[0.08em] text-stone-500 uppercase first:pl-6 last:pr-6"
                     >
-                      <td className="px-5 py-4 pl-6">
-                        <div className="flex items-center gap-3">
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E2E1D8] text-xs font-semibold text-stone-800">
-                            {getInitials(funding.userName)}
-                          </span>
-                          <span className="font-semibold text-stone-950">
-                            {funding.userName}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className="text-sm font-bold whitespace-nowrap text-emerald-700 tabular-nums">
-                          {formatFunding(funding.amountPoisha)}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 pr-6 text-sm whitespace-nowrap text-stone-700">
-                        <span className="inline-flex items-center gap-1.5">
-                          <CalendarDays
-                            className="size-3.5 text-stone-400"
-                            aria-hidden="true"
-                          />
-                          {formatFundingDate(funding.date)}
-                        </span>
-                      </td>
-                    </tr>
+                      {heading}
+                    </th>
                   ))}
-                </tbody>
-              </table>
-            </div>
-
-            <PaginationControls
-              pagination={state.pagination}
-              onPageChange={(nextPage) => {
-                if (nextPage >= 1) setPage(nextPage);
-              }}
-              itemLabel="fundings"
-            />
-          </>
+                </tr>
+              </thead>
+              <tbody>
+                {state.fundings.map((funding) => (
+                  <tr
+                    key={funding.id}
+                    className="border-b border-stone-200/80 transition-colors last:border-b-0 hover:bg-[#F7F7F2]/70"
+                  >
+                    <td className="px-5 py-4 pl-6">
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E2E1D8] text-xs font-semibold text-stone-800">
+                          {getInitials(funding.userName)}
+                        </span>
+                        <span className="font-semibold text-stone-950">
+                          {funding.userName}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-4">
+                      <span className="text-sm font-bold whitespace-nowrap text-emerald-700 tabular-nums">
+                        {formatFundingAmount(funding.amount, funding.currency)}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 pr-6 text-sm whitespace-nowrap text-stone-700">
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarDays
+                          className="size-3.5 text-stone-400"
+                          aria-hidden="true"
+                        />
+                        {formatFundingDate(funding.createdAt)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : null}
       </section>
 
