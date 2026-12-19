@@ -35,13 +35,16 @@ type ChatApiResponse = {
   message?: string;
   reply?: string;
   fallback?: boolean;
+  refused?: boolean;
   data?: {
     reply?: string;
     fallback?: boolean;
+    refused?: boolean;
   };
 };
 
-const MAX_MESSAGE_LENGTH = 2000;
+const MAX_MESSAGE_LENGTH = 400;
+const MAX_HISTORY_MESSAGES = 6;
 
 const QUICK_QUESTIONS = [
   { label: "Eligibility", question: "Who is eligible to donate blood?" },
@@ -62,7 +65,7 @@ const WELCOME_MESSAGE: ChatMessage = {
   id: WELCOME_MESSAGE_ID,
   role: "assistant",
   content:
-    "Hi! I'm the BloodBridge Assistant. Ask me anything about blood donation — eligibility, how to prepare, what happens during the process, or aftercare.",
+    "Hi! I'm the BloodBridge Assistant. I can help with blood donation topics — eligibility, how to prepare, what happens during the process, aftercare, blood group compatibility basics, and how to use BloodBridge. How can I help?",
 };
 
 const CLIENT_FALLBACK_MESSAGE =
@@ -215,14 +218,15 @@ export default function BloodDonationChatbot() {
 
   const sendMessage = useCallback(
     async (rawText: string) => {
-      const text = rawText.trim();
+      const text = rawText.trim().slice(0, MAX_MESSAGE_LENGTH);
       if (!text || inFlightRef.current) return;
 
       const history = messages
         .filter((message) => message.id !== WELCOME_MESSAGE_ID)
+        .slice(-MAX_HISTORY_MESSAGES)
         .map((message) => ({
           role: message.role === "user" ? "user" : "model",
-          content: message.content,
+          content: message.content.slice(0, MAX_MESSAGE_LENGTH),
         }));
 
       const userMessage: ChatMessage = {
@@ -478,35 +482,56 @@ export default function BloodDonationChatbot() {
           {/* Composer */}
           <form
             onSubmit={handleSubmit}
-            className="flex items-end gap-2 border-t border-stone-200 bg-white px-3 py-3"
+            className="border-t border-stone-200 bg-white px-3 py-3"
           >
-            <label htmlFor="bloodbridge-chatbot-input" className="sr-only">
-              Ask a blood donation question
-            </label>
-            <textarea
-              id="bloodbridge-chatbot-input"
-              ref={inputRef}
-              rows={1}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={handleInputKeyDown}
-              maxLength={MAX_MESSAGE_LENGTH}
-              disabled={isLoading}
-              placeholder="Ask about blood donation…"
-              className="max-h-28 min-h-[42px] flex-1 resize-none rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-red-500 focus:ring-3 focus:ring-red-600/15 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-500"
-            />
-            <button
-              type="submit"
-              disabled={isLoading || input.trim().length === 0}
-              aria-label="Send message"
-              className="inline-flex size-[42px] shrink-0 items-center justify-center rounded-xl bg-red-600 text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300"
-            >
-              {isLoading ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Send className="size-4" aria-hidden="true" />
-              )}
-            </button>
+            <div className="flex items-end gap-2">
+              <label htmlFor="bloodbridge-chatbot-input" className="sr-only">
+                Ask a blood donation question
+              </label>
+              <textarea
+                id="bloodbridge-chatbot-input"
+                ref={inputRef}
+                rows={1}
+                value={input}
+                onChange={(event) =>
+                  setInput(event.target.value.slice(0, MAX_MESSAGE_LENGTH))
+                }
+                onKeyDown={handleInputKeyDown}
+                maxLength={MAX_MESSAGE_LENGTH}
+                disabled={isLoading}
+                placeholder="Ask about blood donation or BloodBridge…"
+                aria-describedby="bloodbridge-chatbot-char-count"
+                className="max-h-28 min-h-[42px] flex-1 resize-none rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-red-500 focus:ring-3 focus:ring-red-600/15 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-500"
+              />
+              <button
+                type="submit"
+                disabled={isLoading || input.trim().length === 0}
+                aria-label="Send message"
+                className="inline-flex size-[42px] shrink-0 items-center justify-center rounded-xl bg-red-600 text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300"
+              >
+                {isLoading ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send className="size-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5">
+              <p className="text-[10px] leading-snug text-stone-500">
+                Blood donation &amp; BloodBridge questions only. Not medical
+                advice — consult a healthcare professional.
+              </p>
+              <span
+                id="bloodbridge-chatbot-char-count"
+                className={`shrink-0 text-[10px] tabular-nums ${
+                  input.length >= MAX_MESSAGE_LENGTH
+                    ? "font-semibold text-red-600"
+                    : "text-stone-400"
+                }`}
+              >
+                {input.length}/{MAX_MESSAGE_LENGTH}
+              </span>
+            </div>
           </form>
         </section>
       )}
