@@ -91,6 +91,27 @@ export type DonationRequestListResponse = {
   pagination: PaginationMeta;
 };
 
+/**
+ * Safer projection exposed by the public pending-requests list. Contact,
+ * address and message details stay behind the authenticated details page.
+ */
+export type PublicDonationRequest = Pick<
+  DonationRequest,
+  | "id"
+  | "recipientName"
+  | "recipientDistrict"
+  | "recipientUpazila"
+  | "bloodGroup"
+  | "donationDate"
+  | "donationTime"
+  | "status"
+>;
+
+export type PublicDonationRequestListResponse = {
+  requests: PublicDonationRequest[];
+  pagination: PaginationMeta;
+};
+
 export type DonorOverviewData = {
   role: "donor";
   recentRequests: DonationRequest[];

@@ -50,6 +50,9 @@ export default function Navbar() {
     | undefined;
 
   const avatarUrl = resolveUserImage(user) ?? "";
+  const visibleNavLinks = user
+    ? navLinks
+    : navLinks.filter((link) => link.href !== "/funding");
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -96,7 +99,7 @@ export default function Navbar() {
 
         {/* Desktop Navigation */}
         <nav className="hidden items-center gap-1 md:flex">
-          {navLinks.map((link) => {
+          {visibleNavLinks.map((link) => {
             const isActive =
               link.href === "/"
                 ? pathname === "/"
@@ -180,7 +183,7 @@ export default function Navbar() {
                     className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-60"
                   >
                     <LogOut className="h-4 w-4" />
-                    <span>{isLoggingOut ? "Signing out..." : "Sign Out"}</span>
+                    <span>{isLoggingOut ? "Logging out..." : "Logout"}</span>
                   </button>
                 </div>
               )}
@@ -216,7 +219,7 @@ export default function Navbar() {
       {mobileMenuOpen && (
         <div className="border-t border-border/60 bg-background px-4 pb-5 pt-3 md:hidden">
           <nav className="flex flex-col space-y-1">
-            {navLinks.map((link) => {
+            {visibleNavLinks.map((link) => {
               const isActive =
                 link.href === "/"
                   ? pathname === "/"
@@ -286,7 +289,7 @@ export default function Navbar() {
                   className="w-full justify-start"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
-                  {isLoggingOut ? "Signing out..." : "Sign Out"}
+                  {isLoggingOut ? "Logging out..." : "Logout"}
                 </Button>
               </>
             ) : (

@@ -15,6 +15,42 @@ import {
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
+const DEFAULT_CALLBACK_URL = "/dashboard";
+
+function getSafeCallbackUrl(): string {
+  const raw = new URLSearchParams(window.location.search).get("callbackUrl");
+  if (!raw) return DEFAULT_CALLBACK_URL;
+
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\")
+  ) {
+    return DEFAULT_CALLBACK_URL;
+  }
+
+  try {
+    const parsed = new URL(trimmed, window.location.origin);
+    if (parsed.origin !== window.location.origin) return DEFAULT_CALLBACK_URL;
+
+    const pathname = parsed.pathname;
+    if (
+      pathname === "/login" ||
+      pathname.startsWith("/login/") ||
+      pathname === "/register" ||
+      pathname.startsWith("/register/") ||
+      pathname === "/account-blocked"
+    ) {
+      return DEFAULT_CALLBACK_URL;
+    }
+
+    return `${pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return DEFAULT_CALLBACK_URL;
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
 
@@ -30,10 +66,11 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
+      const safeCallbackUrl = getSafeCallbackUrl();
       const { error } = await authClient.signIn.email({
         email: email.trim(),
         password,
-        callbackURL: "/",
+        callbackURL: safeCallbackUrl,
       });
 
       if (error) {
@@ -43,7 +80,7 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/dashboard");
+      router.push(safeCallbackUrl);
       router.refresh();
     } catch {
       setErrorMsg("Something went wrong while signing in. Please try again.");
