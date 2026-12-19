@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CalendarDays,
@@ -14,6 +15,8 @@ import {
 import Navbar from "@/components/shared/Navbar";
 import { Button } from "@/components/ui/button";
 import { PaginationControls } from "@/components/dashboard/pagination-controls";
+import { apiUrl } from "@/lib/api";
+import { authClient } from "@/lib/auth-client";
 import {
   formatDonationDate,
   formatDonationTime,
@@ -52,6 +55,8 @@ function ListSkeleton() {
 }
 
 export default function DonationRequestsPage() {
+  const router = useRouter();
+  const { data: session, isPending: sessionPending } = authClient.useSession();
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [state, setState] = useState<ListState>({ status: "loading" });
@@ -64,18 +69,23 @@ export default function DonationRequestsPage() {
 
       try {
         const params = new URLSearchParams({
+          status: "pending",
           page: String(page),
           limit: String(PAGE_SIZE),
         });
         const response = await fetch(
-          `/api/public/donation-requests?${params.toString()}`,
+          apiUrl(`/donation-requests/public?${params.toString()}`),
           {
             cache: "no-store",
+            headers: { Accept: "application/json" },
             signal: controller.signal,
           },
         );
         const body = (await response.json().catch(() => null)) as
-          | (PublicDonationRequestListResponse & { error?: string })
+          | (PublicDonationRequestListResponse & {
+              error?: string;
+              message?: string;
+            })
           | null;
 
         if (controller.signal.aborted) return;
@@ -89,6 +99,7 @@ export default function DonationRequestsPage() {
           setState({
             status: "error",
             message:
+              body?.message ||
               body?.error ||
               "Please check your connection and try again.",
           });
@@ -127,6 +138,19 @@ export default function DonationRequestsPage() {
   const retry = useCallback(() => {
     setRefreshKey((key) => key + 1);
   }, []);
+
+  function handleView(requestId: string) {
+    if (sessionPending) return;
+
+    const detailPath = `/donation-requests/${encodeURIComponent(requestId)}`;
+
+    if (!session?.user) {
+      router.push(`/login?callbackUrl=${encodeURIComponent(detailPath)}`);
+      return;
+    }
+
+    router.push(detailPath);
+  }
 
   return (
     <div className="min-h-screen bg-[#EBECE4] text-stone-900">
@@ -223,103 +247,98 @@ export default function DonationRequestsPage() {
           ) : null}
 
           {state.status === "ready" && state.requests.length > 0 ? (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] border-collapse text-left">
-                  <caption className="sr-only">
-                    Pending blood donation requests
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-stone-200 bg-[#F7F7F2]">
-                      {[
-                        "Recipient Name",
-                        "Location",
-                        "Blood Group",
-                        "Date",
-                        "Time",
-                        "Action",
-                      ].map((heading) => (
-                        <th
-                          key={heading}
-                          scope="col"
-                          className="px-4 py-3 text-[10px] leading-tight font-semibold tracking-[0.08em] text-stone-500 uppercase first:pl-6 last:pr-6"
-                        >
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {state.requests.map((request) => (
-                      <tr
-                        key={request.id}
-                        className="border-b border-stone-200/80 transition-colors last:border-b-0 hover:bg-[#F7F7F2]/70"
-                      >
-                        <td className="px-4 py-4 pl-6">
-                          <p className="font-semibold text-stone-950">
-                            {request.recipientName}
-                          </p>
-                        </td>
-                        <td className="px-4 py-4">
-                          <p className="text-sm font-medium text-stone-900">
-                            {request.recipientDistrict}
-                          </p>
-                          <p className="mt-1 flex items-center gap-1 text-xs text-stone-500">
-                            <MapPin
-                              className="size-3 shrink-0"
-                              aria-hidden="true"
-                            />
-                            {request.recipientUpazila}
-                          </p>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span className="inline-flex min-w-11 items-center justify-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-bold text-red-700">
-                            {request.bloodGroup}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-sm whitespace-nowrap text-stone-700">
-                          <span className="inline-flex items-center gap-1.5">
-                            <CalendarDays
-                              className="size-3.5 text-stone-400"
-                              aria-hidden="true"
-                            />
-                            {formatDonationDate(request.donationDate)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-sm whitespace-nowrap text-stone-700">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock3
-                              className="size-3.5 text-stone-400"
-                              aria-hidden="true"
-                            />
-                            {formatDonationTime(request.donationTime)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 pr-6">
-                          <Link
-                            href={`/donation-requests/${request.id}`}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-[#EBECE4] hover:text-stone-950"
-                          >
-                            <Eye className="size-3.5" aria-hidden="true" />
-                            View
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
+              {state.requests.map((request) => (
+                <article
+                  key={request.id}
+                  className="flex flex-col rounded-2xl border border-stone-200/90 bg-[#F7F7F2]/70 p-5 transition-colors hover:border-red-200 hover:bg-white"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold tracking-[0.16em] text-stone-500 uppercase">
+                        Recipient
+                      </p>
+                      <h3 className="mt-1 text-base font-semibold tracking-tight break-words text-stone-950">
+                        {request.recipientName}
+                      </h3>
+                    </div>
+                    <span
+                      aria-label={`Blood group ${request.bloodGroup}`}
+                      className="inline-flex min-w-12 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-base font-bold text-red-700"
+                    >
+                      {request.bloodGroup}
+                    </span>
+                  </div>
 
-              {state.pagination.total > 10 ? (
-                <PaginationControls
-                  pagination={state.pagination}
-                  onPageChange={(nextPage) => {
-                    if (nextPage >= 1) setPage(nextPage);
-                  }}
-                  itemLabel="requests"
-                />
-              ) : null}
-            </>
+                  <dl className="mt-4 flex-1 space-y-3 text-sm">
+                    <div className="flex items-start gap-2.5">
+                      <MapPin
+                        className="mt-0.5 size-4 shrink-0 text-stone-400"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <dt className="sr-only">Location</dt>
+                        <dd className="font-medium text-stone-900">
+                          {request.recipientDistrict}
+                        </dd>
+                        <dd className="mt-0.5 text-xs text-stone-500">
+                          {request.recipientUpazila}
+                        </dd>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-stone-700">
+                      <div className="flex items-center gap-2">
+                        <CalendarDays
+                          className="size-3.5 shrink-0 text-stone-400"
+                          aria-hidden="true"
+                        />
+                        <dt className="sr-only">Donation date</dt>
+                        <dd className="text-sm whitespace-nowrap">
+                          {formatDonationDate(request.donationDate)}
+                        </dd>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Clock3
+                          className="size-3.5 shrink-0 text-stone-400"
+                          aria-hidden="true"
+                        />
+                        <dt className="sr-only">Donation time</dt>
+                        <dd className="text-sm whitespace-nowrap">
+                          {formatDonationTime(request.donationTime)}
+                        </dd>
+                      </div>
+                    </div>
+                  </dl>
+
+                  <div className="mt-5 border-t border-stone-200/80 pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => handleView(request.id)}
+                      disabled={sessionPending}
+                      className="h-9 w-full rounded-xl border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-[#EBECE4] hover:text-stone-950 disabled:opacity-50"
+                    >
+                      <Eye className="size-3.5" aria-hidden="true" />
+                      View
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : null}
+
+          {state.status === "ready" ? (
+            <PaginationControls
+              pagination={state.pagination}
+              onPageChange={(nextPage) => {
+                if (state.pagination.total > 10 && nextPage >= 1) {
+                  setPage(nextPage);
+                }
+              }}
+              itemLabel="requests"
+              disabled={state.pagination.total <= 10}
+            />
           ) : null}
         </section>
       </main>
