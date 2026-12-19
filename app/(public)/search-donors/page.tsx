@@ -9,7 +9,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Droplet,
@@ -24,6 +24,7 @@ import { PaginationControls } from "@/components/dashboard/pagination-controls";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DISTRICTS, getUpazilasForDistrict } from "@/constants/locations";
+import { apiUrl } from "@/lib/api";
 import {
   BLOOD_GROUPS,
   isBloodGroup,
@@ -42,9 +43,54 @@ type SearchFilters = {
   upazila: string;
 };
 
+const SEARCH_DONORS_PATH = "/search-donors";
+
+function parsePageParam(value: string | null): number {
+  if (!value || !/^\d+$/.test(value)) return 1;
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
+}
+
+function parseUrlSearchState(query: string): {
+  filters: SearchFilters;
+  page: number;
+} | null {
+  const params = new URLSearchParams(query);
+  const bloodGroup = params.get("bloodGroup");
+  if (!isBloodGroup(bloodGroup)) return null;
+
+  const districtParam = params.get("district");
+  const district =
+    districtParam && DISTRICTS.includes(districtParam) ? districtParam : "";
+  const upazilaParam = params.get("upazila");
+  const upazila =
+    district &&
+    upazilaParam &&
+    getUpazilasForDistrict(district).includes(upazilaParam)
+      ? upazilaParam
+      : "";
+
+  return {
+    filters: { bloodGroup, district, upazila },
+    page: parsePageParam(params.get("page")),
+  };
+}
+
+function buildSearchParams(
+  filters: SearchFilters,
+  page: number
+): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("bloodGroup", filters.bloodGroup);
+  if (filters.district) params.set("district", filters.district);
+  if (filters.upazila) params.set("upazila", filters.upazila);
+  params.set("page", String(page));
+  return params;
+}
+
 type SearchState =
   | { status: "idle" }
-  | { status: "loading"; filters: SearchFilters }
+  | { status: "loading"; filters: SearchFilters; page: number }
   | {
       status: "ready";
       filters: SearchFilters;
@@ -53,7 +99,7 @@ type SearchState =
       limited: boolean;
       pagination: PaginationMeta;
     }
-  | { status: "error"; filters: SearchFilters; message: string };
+  | { status: "error"; filters: SearchFilters; page: number; message: string };
 
 function DonorCardSkeleton() {
   return (
@@ -71,19 +117,34 @@ function DonorCardSkeleton() {
   );
 }
 
-type InitialFilters = {
-  bloodGroup: string;
-  district: string;
-  upazila: string;
-};
+function SearchDonorsForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const queryString = searchParams.toString();
+  const initialUrlState = useMemo(
+    () => parseUrlSearchState(queryString),
+    [queryString],
+  );
 
-function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }) {
-  const [bloodGroup, setBloodGroup] = useState(initialFilters.bloodGroup);
-  const [district, setDistrict] = useState(initialFilters.district);
-  const [upazila, setUpazila] = useState(initialFilters.upazila);
+  const [bloodGroup, setBloodGroup] = useState(
+    initialUrlState?.filters.bloodGroup ?? "",
+  );
+  const [district, setDistrict] = useState(
+    initialUrlState?.filters.district ?? "",
+  );
+  const [upazila, setUpazila] = useState(initialUrlState?.filters.upazila ?? "");
   const [formError, setFormError] = useState<string | null>(null);
-  const [state, setState] = useState<SearchState>({ status: "idle" });
+  const [state, setState] = useState<SearchState>(() =>
+    initialUrlState
+      ? {
+          status: "loading",
+          filters: initialUrlState.filters,
+          page: initialUrlState.page,
+        }
+      : { status: "idle" },
+  );
   const abortRef = useRef<AbortController | null>(null);
+  const handledQueryRef = useRef<string | null>(null);
 
   const upazilaOptions = useMemo(
     () => getUpazilasForDistrict(district),
@@ -91,28 +152,29 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
   );
 
   const executeSearch = useCallback(
-    async (filters: SearchFilters, page = 1) => {
+    async function runSearch(
+      filters: SearchFilters,
+      page = 1,
+    ): Promise<void> {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
-      setState({ status: "loading", filters });
+      setState({ status: "loading", filters, page });
 
       try {
-        const params = new URLSearchParams({
-          bloodGroup: filters.bloodGroup,
-          page: String(page),
-          limit: "10",
-        });
-        if (filters.district) params.set("district", filters.district);
-        if (filters.upazila) params.set("upazila", filters.upazila);
+        const params = buildSearchParams(filters, page);
 
-        const response = await fetch(`/api/public/donors?${params.toString()}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          apiUrl(`/users/search-donors?${params.toString()}&limit=10`),
+          {
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+            signal: controller.signal,
+          },
+        );
         const body = (await response.json().catch(() => null)) as
-          | (PublicDonorSearchResponse & { error?: string })
+          | (PublicDonorSearchResponse & { error?: string; message?: string })
           | null;
 
         if (controller.signal.aborted) return;
@@ -126,9 +188,21 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
           setState({
             status: "error",
             filters,
+            page,
             message:
-              body?.error || "Please check your connection and try again.",
+              body?.message ||
+              body?.error ||
+              "Please check your connection and try again.",
           });
+          return;
+        }
+
+        if (page > 1 && page > body.pagination.totalPages) {
+          const lastPage = Math.max(1, body.pagination.totalPages);
+          const nextQuery = buildSearchParams(filters, lastPage).toString();
+          handledQueryRef.current = nextQuery;
+          router.replace(`${SEARCH_DONORS_PATH}?${nextQuery}`);
+          await runSearch(filters, lastPage);
           return;
         }
 
@@ -148,12 +222,44 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
         setState({
           status: "error",
           filters,
+          page,
           message: "Please check your connection and try again.",
         });
       }
     },
-    [],
+    [router],
   );
+
+  useEffect(() => {
+    const currentQuery = queryString;
+    if (handledQueryRef.current === currentQuery) return;
+    handledQueryRef.current = currentQuery;
+
+    const resetHandledQuery = () => {
+      if (handledQueryRef.current === currentQuery) {
+        handledQueryRef.current = null;
+      }
+    };
+
+    const nextUrlState = parseUrlSearchState(currentQuery);
+    if (!nextUrlState) {
+      abortRef.current?.abort();
+      setState({ status: "idle" });
+      setBloodGroup("");
+      setDistrict("");
+      setUpazila("");
+      setFormError(null);
+      return resetHandledQuery;
+    }
+
+    setBloodGroup(nextUrlState.filters.bloodGroup);
+    setDistrict(nextUrlState.filters.district);
+    setUpazila(nextUrlState.filters.upazila);
+    setFormError(null);
+    void executeSearch(nextUrlState.filters, nextUrlState.page);
+
+    return resetHandledQuery;
+  }, [executeSearch, queryString]);
 
   useEffect(() => {
     return () => abortRef.current?.abort();
@@ -165,6 +271,13 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
     if (formError) setFormError(null);
   }
 
+  function runSearchAtPage(filters: SearchFilters, page: number) {
+    const nextQuery = buildSearchParams(filters, page).toString();
+    handledQueryRef.current = nextQuery;
+    router.replace(`${SEARCH_DONORS_PATH}?${nextQuery}`);
+    void executeSearch(filters, page);
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -174,7 +287,7 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
     }
 
     setFormError(null);
-    void executeSearch({ bloodGroup, district, upazila });
+    runSearchAtPage({ bloodGroup, district, upazila }, 1);
   }
 
   const resultCountLabel =
@@ -183,7 +296,7 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
       : null;
 
   return (
-    <div className="min-h-screen bg-[#EBECE4] text-stone-900">
+    <div className="bg-[#EBECE4] text-stone-900">
       <Navbar />
 
       <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
@@ -382,7 +495,7 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => void executeSearch(state.filters)}
+                onClick={() => runSearchAtPage(state.filters, state.page)}
                 className="h-10 rounded-xl border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-[#EBECE4]"
               >
                 <RefreshCw className="size-4" aria-hidden="true" />
@@ -468,7 +581,7 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
                     pagination={state.pagination}
                     onPageChange={(nextPage) => {
                       if (nextPage >= 1) {
-                        void executeSearch(state.filters, nextPage);
+                        runSearchAtPage(state.filters, nextPage);
                       }
                     }}
                     itemLabel="donors"
@@ -479,45 +592,13 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
           ) : null}
         </section>
       </main>
-
-      <footer className="border-t border-stone-300/60 py-6 text-center text-xs text-stone-500">
-        BloodBridge · Connecting donors with families in need.
-      </footer>
     </div>
-  );
-}
-
-function SearchDonorsContent() {
-  const searchParams = useSearchParams();
-  const groupParam = searchParams.get("bloodGroup");
-  const districtParam = searchParams.get("district");
-  const upazilaParam = searchParams.get("upazila");
-
-  const initialFilters: InitialFilters = {
-    bloodGroup: groupParam && isBloodGroup(groupParam) ? groupParam : "",
-    district: "",
-    upazila: "",
-  };
-
-  if (districtParam && DISTRICTS.includes(districtParam)) {
-    initialFilters.district = districtParam;
-    const options = getUpazilasForDistrict(districtParam);
-    if (upazilaParam && options.includes(upazilaParam)) {
-      initialFilters.upazila = upazilaParam;
-    }
-  }
-
-  return (
-    <SearchDonorsForm
-      key={`${initialFilters.bloodGroup}|${initialFilters.district}|${initialFilters.upazila}`}
-      initialFilters={initialFilters}
-    />
   );
 }
 
 function SearchDonorsFallback() {
   return (
-    <div className="min-h-screen bg-[#EBECE4] text-stone-900">
+    <div className="bg-[#EBECE4] text-stone-900">
       <Navbar />
       <main
         role="status"
@@ -530,9 +611,6 @@ function SearchDonorsFallback() {
         <div className="mt-4 h-4 w-96 max-w-full rounded-full bg-[#EBECE4]" />
         <div className="mt-8 h-56 rounded-3xl border border-stone-300/70 bg-white" />
       </main>
-      <footer className="border-t border-stone-300/60 py-6 text-center text-xs text-stone-500">
-        BloodBridge · Connecting donors with families in need.
-      </footer>
     </div>
   );
 }
@@ -540,7 +618,7 @@ function SearchDonorsFallback() {
 export default function SearchDonorsPage() {
   return (
     <Suspense fallback={<SearchDonorsFallback />}>
-      <SearchDonorsContent />
+      <SearchDonorsForm />
     </Suspense>
   );
 }

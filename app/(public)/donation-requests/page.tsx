@@ -153,7 +153,7 @@ export default function DonationRequestsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#EBECE4] text-stone-900">
+    <div className="bg-[#EBECE4] text-stone-900">
       <Navbar />
 
       <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
@@ -342,10 +342,6 @@ export default function DonationRequestsPage() {
           ) : null}
         </section>
       </main>
-
-      <footer className="border-t border-stone-300/60 py-6 text-center text-xs text-stone-500">
-        BloodBridge · Connecting donors with families in need.
-      </footer>
     </div>
   );
 }
