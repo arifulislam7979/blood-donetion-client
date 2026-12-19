@@ -20,6 +20,7 @@ import {
   UserRoundSearch,
 } from "lucide-react";
 import Navbar from "@/components/shared/Navbar";
+import { PaginationControls } from "@/components/dashboard/pagination-controls";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DISTRICTS, getUpazilasForDistrict } from "@/constants/locations";
@@ -30,6 +31,7 @@ import {
 } from "@/lib/donation-requests";
 import type { PublicDonor, PublicDonorSearchResponse } from "@/lib/donors";
 import { getInitials } from "@/lib/dashboard-user";
+import type { PaginationMeta } from "@/lib/pagination";
 
 const selectClassName =
   "h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 outline-none transition focus:border-red-500 focus:ring-3 focus:ring-red-600/15 disabled:cursor-not-allowed disabled:border-stone-200 disabled:bg-[#F3F2EC] disabled:text-stone-600";
@@ -49,6 +51,7 @@ type SearchState =
       donors: PublicDonor[];
       total: number;
       limited: boolean;
+      pagination: PaginationMeta;
     }
   | { status: "error"; filters: SearchFilters; message: string };
 
@@ -87,60 +90,73 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
     [district],
   );
 
-  useEffect(() => {
-    return () => abortRef.current?.abort();
-  }, []);
+  const executeSearch = useCallback(
+    async (filters: SearchFilters, page = 1) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-  const executeSearch = useCallback(async (filters: SearchFilters) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+      setState({ status: "loading", filters });
 
-    setState({ status: "loading", filters });
+      try {
+        const params = new URLSearchParams({
+          bloodGroup: filters.bloodGroup,
+          page: String(page),
+          limit: "10",
+        });
+        if (filters.district) params.set("district", filters.district);
+        if (filters.upazila) params.set("upazila", filters.upazila);
 
-    try {
-      const params = new URLSearchParams({ bloodGroup: filters.bloodGroup });
-      if (filters.district) params.set("district", filters.district);
-      if (filters.upazila) params.set("upazila", filters.upazila);
+        const response = await fetch(`/api/public/donors?${params.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const body = (await response.json().catch(() => null)) as
+          | (PublicDonorSearchResponse & { error?: string })
+          | null;
 
-      const response = await fetch(`/api/public/donors?${params.toString()}`, {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const body = (await response.json().catch(() => null)) as
-        | (PublicDonorSearchResponse & { error?: string })
-        | null;
+        if (controller.signal.aborted) return;
 
-      if (controller.signal.aborted) return;
+        if (
+          !response.ok ||
+          !body ||
+          !Array.isArray(body.donors) ||
+          !body.pagination
+        ) {
+          setState({
+            status: "error",
+            filters,
+            message:
+              body?.error || "Please check your connection and try again.",
+          });
+          return;
+        }
 
-      if (!response.ok || !body || !Array.isArray(body.donors)) {
+        setState({
+          status: "ready",
+          filters,
+          donors: body.donors,
+          total: body.total,
+          limited: body.limited,
+          pagination: body.pagination,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
         setState({
           status: "error",
           filters,
-          message:
-            body?.error || "Please check your connection and try again.",
+          message: "Please check your connection and try again.",
         });
-        return;
       }
+    },
+    [],
+  );
 
-      setState({
-        status: "ready",
-        filters,
-        donors: body.donors,
-        total: body.total,
-        limited: body.limited,
-      });
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return;
-      }
-      setState({
-        status: "error",
-        filters,
-        message: "Please check your connection and try again.",
-      });
-    }
+  useEffect(() => {
+    return () => abortRef.current?.abort();
   }, []);
 
   function handleDistrictChange(nextDistrict: string) {
@@ -446,12 +462,18 @@ function SearchDonorsForm({ initialFilters }: { initialFilters: InitialFilters }
                 ))}
               </div>
 
-              {state.limited ? (
-                <p className="mt-4 text-xs text-stone-500">
-                  Showing the first {state.donors.length} of {state.total}{" "}
-                  matching donors. Add a district or upazila to narrow the
-                  results.
-                </p>
+              {state.pagination.total > 10 ? (
+                <div className="mt-4 overflow-hidden rounded-2xl border border-stone-300/70 bg-white">
+                  <PaginationControls
+                    pagination={state.pagination}
+                    onPageChange={(nextPage) => {
+                      if (nextPage >= 1) {
+                        void executeSearch(state.filters, nextPage);
+                      }
+                    }}
+                    itemLabel="donors"
+                  />
+                </div>
               ) : null}
             </>
           ) : null}

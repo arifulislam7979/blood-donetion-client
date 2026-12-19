@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 import { DEFAULT_PAGE_SIZE, type PaginationMeta } from "@/lib/pagination";
 import type {
   AccountStatusFilter,
@@ -20,12 +21,12 @@ type FetchResult =
 async function fetchUsersPage(options: {
   status: AccountStatusFilter;
   page: number;
-  pageSize: number;
+  limit: number;
   signal: AbortSignal;
 }): Promise<FetchResult> {
   const params = new URLSearchParams({
     page: String(options.page),
-    pageSize: String(options.pageSize),
+    limit: String(options.limit),
   });
   if (options.status !== "all") {
     params.set("status", options.status);
@@ -33,7 +34,7 @@ async function fetchUsersPage(options: {
 
   try {
     const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1"}/users?${params.toString()}`,
+      apiUrl(`/users?${params.toString()}`),
       {
         credentials: "include",
         cache: "no-store",
@@ -71,7 +72,7 @@ async function fetchUsersPage(options: {
   }
 }
 
-export function useUsersList(pageSize = DEFAULT_PAGE_SIZE) {
+export function useUsersList(limit = DEFAULT_PAGE_SIZE) {
   const [statusFilter, setStatusFilter] =
     useState<AccountStatusFilter>("all");
   const [page, setPage] = useState(1);
@@ -84,7 +85,7 @@ export function useUsersList(pageSize = DEFAULT_PAGE_SIZE) {
     void fetchUsersPage({
       status: statusFilter,
       page,
-      pageSize,
+      limit,
       signal: controller.signal,
     }).then((result) => {
       if (controller.signal.aborted) return;
@@ -105,7 +106,7 @@ export function useUsersList(pageSize = DEFAULT_PAGE_SIZE) {
     });
 
     return () => controller.abort();
-  }, [page, pageSize, refreshKey, statusFilter]);
+  }, [limit, page, refreshKey, statusFilter]);
 
   const changeStatusFilter = useCallback(
     (next: AccountStatusFilter) => {

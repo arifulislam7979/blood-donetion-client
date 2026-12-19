@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -159,7 +166,7 @@ function ErrorCard({
   );
 }
 
-export default function DonationRequestDetailsPage() {
+function DonationRequestDetailsContent() {
   const params = useParams();
   const router = useRouter();
   const rawId = params?.id;
@@ -444,5 +451,26 @@ export default function DonationRequestDetailsPage() {
         </div>
       </article>
     </PageFrame>
+  );
+}
+
+/**
+ * Reads URL data via `useParams()` and renders the shared Navbar (which reads
+ * `usePathname()`), so the route needs a Suspense boundary under Cache
+ * Components to avoid blocking-route validation errors on this dynamic path.
+ */
+export default function DonationRequestDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#EBECE4] text-stone-900">
+          <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+            <LoadingCard message="Loading donation request" />
+          </main>
+        </div>
+      }
+    >
+      <DonationRequestDetailsContent />
+    </Suspense>
   );
 }

@@ -21,12 +21,12 @@ type FetchResult =
 async function fetchDonationRequestsPage(options: {
   status: DonationRequestStatusFilter;
   page: number;
-  pageSize: number;
+  limit: number;
   signal: AbortSignal;
 }): Promise<FetchResult> {
   const params = new URLSearchParams({
     page: String(options.page),
-    pageSize: String(options.pageSize),
+    limit: String(options.limit),
   });
   if (options.status !== "all") {
     params.set("status", options.status);
@@ -72,7 +72,7 @@ async function fetchDonationRequestsPage(options: {
   }
 }
 
-export function useDonationRequestList(pageSize = DEFAULT_PAGE_SIZE) {
+export function useDonationRequestList(limit = DEFAULT_PAGE_SIZE) {
   const [statusFilter, setStatusFilter] =
     useState<DonationRequestStatusFilter>("all");
   const [page, setPage] = useState(1);
@@ -87,7 +87,7 @@ export function useDonationRequestList(pageSize = DEFAULT_PAGE_SIZE) {
     void fetchDonationRequestsPage({
       status: statusFilter,
       page,
-      pageSize,
+      limit,
       signal: controller.signal,
     }).then((result) => {
       if (controller.signal.aborted) return;
@@ -112,7 +112,7 @@ export function useDonationRequestList(pageSize = DEFAULT_PAGE_SIZE) {
     });
 
     return () => controller.abort();
-  }, [page, pageSize, refreshKey, statusFilter]);
+  }, [limit, page, refreshKey, statusFilter]);
 
   const changeStatusFilter = useCallback(
     (next: DonationRequestStatusFilter) => {

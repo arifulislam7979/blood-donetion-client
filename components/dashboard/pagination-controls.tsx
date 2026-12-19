@@ -17,9 +17,10 @@ export function PaginationControls({
   itemLabel = "results",
   disabled = false,
 }: PaginationControlsProps) {
-  const { page, pageSize, total, totalPages } = pagination;
-  const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const end = Math.min(page * pageSize, total);
+  const { page, limit, pageSize, total, totalPages } = pagination;
+  const effectivePageSize = pageSize || limit;
+  const start = total === 0 ? 0 : (page - 1) * effectivePageSize + 1;
+  const end = Math.min(page * effectivePageSize, total);
 
   return (
     <nav

@@ -1,3 +1,5 @@
+import type { PaginationMeta } from "./pagination";
+
 export type PublicDonor = {
   id: string;
   name: string;
@@ -11,4 +13,5 @@ export type PublicDonorSearchResponse = {
   donors: PublicDonor[];
   total: number;
   limited: boolean;
+  pagination: PaginationMeta;
 };

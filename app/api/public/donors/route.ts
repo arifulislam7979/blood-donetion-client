@@ -1,9 +1,13 @@
 import { isBloodGroup } from "@/lib/donation-requests";
 import type { PublicDonor } from "@/lib/donors";
+import {
+  buildPaginationMeta,
+  parsePaginationParams,
+} from "@/lib/pagination";
 import { apiError } from "@/lib/server/api-auth";
 import { getDb } from "@/lib/server/mongodb";
 
-const MAX_RESULTS = 50;
+const PAGE_SIZE = 10;
 
 type DonorDocument = {
   _id: { toString(): string };
@@ -37,6 +41,12 @@ export async function GET(request: Request) {
     return apiError("Upazila must be 100 characters or fewer.", 400);
   }
 
+  const pagination = parsePaginationParams(url.searchParams, PAGE_SIZE);
+  if (!pagination.ok) {
+    return apiError(pagination.error, 400);
+  }
+  const { page } = pagination;
+
   const filter: Record<string, unknown> = {
     bloodGroup,
     role: { $nin: ["admin", "volunteer"] },
@@ -61,7 +71,8 @@ export async function GET(request: Request) {
           },
         })
         .sort({ createdAt: -1, _id: 1 })
-        .limit(MAX_RESULTS)
+        .skip((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE)
         .toArray(),
     ]);
 
@@ -78,7 +89,8 @@ export async function GET(request: Request) {
     return Response.json({
       donors,
       total,
-      limited: total > donors.length,
+      limited: total > page * PAGE_SIZE,
+      pagination: buildPaginationMeta(page, PAGE_SIZE, total),
     });
   } catch {
     return apiError("We couldn't search donors right now.", 500);

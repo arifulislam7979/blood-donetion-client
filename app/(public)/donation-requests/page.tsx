@@ -65,7 +65,7 @@ export default function DonationRequestsPage() {
       try {
         const params = new URLSearchParams({
           page: String(page),
-          pageSize: String(PAGE_SIZE),
+          limit: String(PAGE_SIZE),
         });
         const response = await fetch(
           `/api/public/donation-requests?${params.toString()}`,
@@ -310,13 +310,15 @@ export default function DonationRequestsPage() {
                 </table>
               </div>
 
-              <PaginationControls
-                pagination={state.pagination}
-                onPageChange={(nextPage) => {
-                  if (nextPage >= 1) setPage(nextPage);
-                }}
-                itemLabel="requests"
-              />
+              {state.pagination.total > 10 ? (
+                <PaginationControls
+                  pagination={state.pagination}
+                  onPageChange={(nextPage) => {
+                    if (nextPage >= 1) setPage(nextPage);
+                  }}
+                  itemLabel="requests"
+                />
+              ) : null}
             </>
           ) : null}
         </section>

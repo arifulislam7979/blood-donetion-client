@@ -23,6 +23,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import Navbar from "@/components/shared/Navbar";
+import { PaginationControls } from "@/components/dashboard/pagination-controls";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,10 +46,20 @@ import {
   formatFundingDate,
   type Funding,
 } from "@/lib/funding";
+import {
+  buildPaginationMeta,
+  DEFAULT_PAGE_SIZE,
+  type PaginationMeta,
+} from "@/lib/pagination";
 
 type FundingListState =
   | { status: "loading" }
-  | { status: "ready"; fundings: Funding[]; totalAmount: number }
+  | {
+      status: "ready";
+      fundings: Funding[];
+      totalAmount: number;
+      pagination: PaginationMeta;
+    }
   | { status: "error"; message: string };
 
 type Notice = {
@@ -65,6 +76,7 @@ type ApiBody = {
   funding?: unknown;
   fundings?: unknown;
   totalAmount?: unknown;
+  pagination?: unknown;
 };
 
 function parseFunding(value: unknown): Funding | null {
@@ -98,9 +110,52 @@ function parseFunding(value: unknown): Funding | null {
   };
 }
 
-function normalizeFundingList(body: ApiBody | null): {
+function parsePaginationMeta(
+  value: unknown,
+  page: number,
+  fallbackTotal: number,
+): PaginationMeta {
+  const fallback = buildPaginationMeta(page, DEFAULT_PAGE_SIZE, fallbackTotal);
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return fallback;
+  }
+
+  const meta = value as Record<string, unknown>;
+  const metaPage =
+    typeof meta.page === "number" && Number.isInteger(meta.page) && meta.page > 0
+      ? meta.page
+      : fallback.page;
+  const limit =
+    typeof meta.limit === "number" && Number.isInteger(meta.limit) && meta.limit > 0
+      ? meta.limit
+      : fallback.limit;
+  const pageSize =
+    typeof meta.pageSize === "number" &&
+    Number.isInteger(meta.pageSize) &&
+    meta.pageSize > 0
+      ? meta.pageSize
+      : limit;
+  const total =
+    typeof meta.total === "number" && Number.isFinite(meta.total)
+      ? meta.total
+      : fallback.total;
+  const totalPages =
+    typeof meta.totalPages === "number" && Number.isFinite(meta.totalPages)
+      ? meta.totalPages
+      : total > 0
+        ? Math.ceil(total / pageSize)
+        : 0;
+
+  return { page: metaPage, limit, pageSize, total, totalPages };
+}
+
+function normalizeFundingList(
+  body: ApiBody | null,
+  page: number,
+): {
   fundings: Funding[];
   totalAmount: number;
+  pagination: PaginationMeta;
 } | null {
   if (!body) return null;
 
@@ -127,8 +182,9 @@ function normalizeFundingList(body: ApiBody | null): {
     typeof body.totalAmount === "number" && Number.isFinite(body.totalAmount)
       ? body.totalAmount
       : summed;
+  const pagination = parsePaginationMeta(body.pagination, page, fundings.length);
 
-  return { fundings, totalAmount };
+  return { fundings, totalAmount, pagination };
 }
 
 function PageFrame({ children }: { children: ReactNode }) {
@@ -470,6 +526,7 @@ function FundingContent() {
   const isCanceled = searchParams.get("canceled") === "true";
 
   const [giveFundOpen, setGiveFundOpen] = useState(false);
+  const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [state, setState] = useState<FundingListState>({ status: "loading" });
   const [notice, setNotice] = useState<Notice | null>(() => {
@@ -532,6 +589,7 @@ function FundingContent() {
             ? `Thank you! Your ${formatFundingAmount(confirmed.amount, confirmed.currency)} contribution was verified and added to the fund.`
             : "Thank you! Your contribution was verified and added to the fund.",
         });
+        setPage(1);
         setRefreshKey((key) => key + 1);
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -567,20 +625,23 @@ function FundingContent() {
 
     async function load() {
       try {
-        const response = await fetch(apiUrl("/fundings"), {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          apiUrl(`/fundings?page=${page}&limit=${DEFAULT_PAGE_SIZE}`),
+          {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+            signal: controller.signal,
+          },
+        );
         const body = (await response.json().catch(() => null)) as
           | ApiBody
           | null;
 
         if (controller.signal.aborted) return;
 
-        const normalized = response.ok ? normalizeFundingList(body) : null;
+        const normalized = response.ok ? normalizeFundingList(body, page) : null;
         if (!normalized) {
           setState({
             status: "error",
@@ -592,10 +653,20 @@ function FundingContent() {
           return;
         }
 
+        if (
+          normalized.pagination.total > 0 &&
+          page > normalized.pagination.totalPages
+        ) {
+          setState({ status: "loading" });
+          setPage(normalized.pagination.totalPages);
+          return;
+        }
+
         setState({
           status: "ready",
           fundings: normalized.fundings,
           totalAmount: normalized.totalAmount,
+          pagination: normalized.pagination,
         });
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -611,11 +682,17 @@ function FundingContent() {
 
     void load();
     return () => controller.abort();
-  }, [refreshKey]);
+  }, [page, refreshKey]);
 
   const retry = useCallback(() => {
     setState({ status: "loading" });
     setRefreshKey((key) => key + 1);
+  }, []);
+
+  const changePage = useCallback((nextPage: number) => {
+    if (nextPage < 1) return;
+    setState({ status: "loading" });
+    setPage(nextPage);
   }, []);
 
   return (
@@ -669,7 +746,7 @@ function FundingContent() {
               <UsersRound className="size-5" aria-hidden="true" />
             </span>
             <p className="mt-3 text-2xl font-bold tracking-tight text-stone-950 tabular-nums">
-              {state.fundings.length.toLocaleString("en-US")}
+              {state.pagination.total.toLocaleString("en-US")}
             </p>
             <h2 className="mt-1 text-sm font-semibold text-stone-900">
               Contributions
@@ -697,8 +774,8 @@ function FundingContent() {
           </div>
           {state.status === "ready" ? (
             <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-stone-300 bg-[#F7F7F2] px-3 py-1 text-xs font-semibold text-stone-700">
-              {state.fundings.length}{" "}
-              {state.fundings.length === 1 ? "entry" : "entries"}
+              {state.pagination.total}{" "}
+              {state.pagination.total === 1 ? "entry" : "entries"}
             </span>
           ) : null}
         </div>
@@ -810,6 +887,14 @@ function FundingContent() {
               </tbody>
             </table>
           </div>
+        ) : null}
+
+        {state.status === "ready" && state.pagination.total > 10 ? (
+          <PaginationControls
+            pagination={state.pagination}
+            onPageChange={changePage}
+            itemLabel="contributions"
+          />
         ) : null}
       </section>
 

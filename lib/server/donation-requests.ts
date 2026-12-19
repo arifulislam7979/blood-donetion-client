@@ -114,20 +114,21 @@ export async function listDonationRequests(options: {
     filter.status = options.status;
   }
 
-  const skip = (options.page - 1) * options.pageSize;
+  const pageSize = options.pageSize || 10;
+  const skip = (options.page - 1) * pageSize;
   const [total, docs] = await Promise.all([
     collection().countDocuments(filter),
     collection()
       .find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
-      .limit(options.pageSize)
+      .limit(pageSize)
       .toArray(),
   ]);
 
   return {
     requests: docs.map(mapDonationRequest),
-    pagination: buildPaginationMeta(options.page, options.pageSize, total),
+    pagination: buildPaginationMeta(options.page, pageSize, total),
   };
 }
 

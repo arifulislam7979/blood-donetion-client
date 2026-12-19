@@ -3,6 +3,7 @@ export const MAX_PAGE_SIZE = 50;
 
 export type PaginationMeta = {
   page: number;
+  limit: number;
   pageSize: number;
   total: number;
   totalPages: number;
@@ -15,6 +16,7 @@ export function buildPaginationMeta(
 ): PaginationMeta {
   return {
     page,
+    limit: pageSize,
     pageSize,
     total,
     totalPages: total > 0 ? Math.ceil(total / pageSize) : 0,
@@ -34,7 +36,8 @@ export function parsePaginationParams(
   defaultPageSize = DEFAULT_PAGE_SIZE,
 ): PaginationParseResult {
   const pageParam = searchParams.get("page");
-  const pageSizeParam = searchParams.get("pageSize");
+  const pageSizeParam =
+    searchParams.get("limit") ?? searchParams.get("pageSize");
 
   const page =
     pageParam === null || pageParam === "" ? 1 : parseWholeNumber(pageParam);

@@ -101,7 +101,7 @@ export function MyDonationRequests() {
         />
       }
       footer={
-        state.status === "ready" ? (
+        state.status === "ready" && state.pagination.total > 10 ? (
           <PaginationControls
             pagination={state.pagination}
             onPageChange={changePage}
