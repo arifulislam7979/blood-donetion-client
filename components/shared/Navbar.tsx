@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authClient, useSession } from "@/lib/auth-client";
+import { resolveUserImage } from "@/lib/dashboard-user";
 import Image from "next/image";
 
 const navLinks = [
@@ -37,13 +38,18 @@ export default function Navbar() {
     | {
         name?: string;
         email?: string;
+        emailVerified?: boolean;
         image?: string | null;
         avatar?: string | null;
+        bloodGroup?: string | null;
+        district?: string | null;
+        upazila?: string | null;
         role?: string;
+        status?: string;
       }
     | undefined;
 
-  const avatarUrl = user?.avatar || user?.image || "";
+  const avatarUrl = resolveUserImage(user) ?? "";
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {

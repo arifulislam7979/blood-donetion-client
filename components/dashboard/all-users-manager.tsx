@@ -189,23 +189,28 @@ export function AllUsersManager() {
     setBusyAction({ id: user.id, action });
 
     try {
-      const response = await fetch(`/api/users/${encodeURIComponent(user.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1"}/users/${encodeURIComponent(user.id)}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        },
+      );
       const body = (await response.json().catch(() => null)) as {
-        user?: AdminUser;
-        error?: string;
+        data?: { user?: AdminUser };
+        message?: string;
       } | null;
+      const updatedUser = body?.data?.user;
 
-      if (!response.ok || !body?.user) {
-        setActionError(body?.error || "We couldn't update this user.");
+      if (!response.ok || !updatedUser) {
+        setActionError(body?.message || "We couldn't update this user.");
         setBusyAction(null);
         return;
       }
 
-      setFeedback(`${body.user.name} was ${ACTION_VERBS[action]}.`);
+      setFeedback(`${updatedUser.name} was ${ACTION_VERBS[action]}.`);
       setBusyAction(null);
       refresh();
     } catch {
@@ -336,6 +341,7 @@ export function AllUsersManager() {
                   user.status === "active" ? "Block" : "Unblock";
                 const isVolunteer = user.role === "volunteer";
                 const isAdmin = user.role === "admin";
+                const avatarUrl = user.image ?? user.avatar;
 
                 return (
                   <tr
@@ -344,9 +350,9 @@ export function AllUsersManager() {
                   >
                     <td className="px-2.5 py-4 pl-5">
                       <Avatar className="size-10 border border-white shadow-sm">
-                        {user.image ? (
+                        {avatarUrl ? (
                           <AvatarImage
-                            src={user.image}
+                            src={avatarUrl}
                             alt={`${user.name} avatar`}
                             className="object-cover"
                           />

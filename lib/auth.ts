@@ -22,7 +22,7 @@ if (!globalForMongo.__bloodBridgeMongoClient) {
 const db = client.db("blood_donation");
 
 export const auth = betterAuth({
-  database: mongodbAdapter(db),
+  database: mongodbAdapter(db, { usePlural: false }),
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
   secret: process.env.BETTER_AUTH_SECRET,
   emailAndPassword: {

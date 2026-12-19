@@ -8,7 +8,9 @@ export type DashboardUser = {
   id: string;
   name: string;
   email: string;
+  emailVerified: boolean;
   image: string | null;
+  avatar: string | null;
   role: DashboardRole;
   status: AccountStatus;
   bloodGroup: string | null;
@@ -49,6 +51,20 @@ function readNonEmptyString(
 }
 
 /**
+ * Resolve a user's profile picture from Better Auth's built-in `image` field
+ * with a fallback to the custom `avatar` field (or vice versa).
+ */
+export function resolveUserImage(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+
+  const record = raw as Record<string, unknown>;
+  return (
+    readNonEmptyString(record, "image") ??
+    readNonEmptyString(record, "avatar")
+  );
+}
+
+/**
  * Better Auth returns additional user fields (role, status, profile fields) on
  * the session user. Normalising once keeps every dashboard component working
  * with a small, predictable shape instead of loose session data.
@@ -60,11 +76,16 @@ export function normalizeDashboardUser(raw: unknown): DashboardUser | null {
   const id = readNonEmptyString(record, "id");
   if (!id) return null;
 
+  const image = resolveUserImage(record);
+  const avatar = readNonEmptyString(record, "avatar") ?? image;
+
   return {
     id,
     name: readNonEmptyString(record, "name") ?? "BloodBridge member",
     email: readNonEmptyString(record, "email") ?? "",
-    image: readNonEmptyString(record, "image") ?? readNonEmptyString(record, "avatar"),
+    emailVerified: record.emailVerified === true,
+    image,
+    avatar,
     role: normalizeDashboardRole(record.role),
     status: normalizeAccountStatus(record.status),
     bloodGroup: readNonEmptyString(record, "bloodGroup"),

@@ -32,30 +32,36 @@ async function fetchUsersPage(options: {
   }
 
   try {
-    const response = await fetch(`/api/users?${params.toString()}`, {
-      cache: "no-store",
-      signal: options.signal,
-    });
-    const body = (await response.json().catch(() => null)) as
-      | (Partial<AdminUserListResponse> & { error?: string })
-      | null;
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1"}/users?${params.toString()}`,
+      {
+        credentials: "include",
+        cache: "no-store",
+        signal: options.signal,
+      },
+    );
+    const body = (await response.json().catch(() => null)) as {
+      data?: Partial<AdminUserListResponse>;
+      message?: string;
+    } | null;
+    const data = body?.data;
 
     if (
       !response.ok ||
-      !body ||
-      !Array.isArray(body.users) ||
-      !body.pagination
+      !data ||
+      !Array.isArray(data.users) ||
+      !data.pagination
     ) {
       return {
         ok: false,
-        message: body?.error || "Please check your connection and try again.",
+        message: body?.message || "Please check your connection and try again.",
       };
     }
 
     return {
       ok: true,
-      users: body.users,
-      pagination: body.pagination,
+      users: data.users,
+      pagination: data.pagination,
     };
   } catch {
     return {

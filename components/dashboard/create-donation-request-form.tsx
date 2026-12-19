@@ -145,27 +145,35 @@ export function CreateDonationRequestForm() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/donation-requests", {
+      const configuredApiUrl =
+        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+      const trimmedApiUrl = configuredApiUrl.replace(/\/+$/, "");
+      const apiBaseUrl = trimmedApiUrl.endsWith("/api/v1")
+        ? trimmedApiUrl
+        : `${trimmedApiUrl}/api/v1`;
+
+      const response = await fetch(`${apiBaseUrl}/donation-requests`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
       const body = (await response.json().catch(() => null)) as {
-        request?: DonationRequest;
-        error?: string;
+        data?: DonationRequest;
+        message?: string;
       } | null;
 
       if (
         response.status === 403 &&
-        (body?.error ?? "").toLowerCase().includes("blocked")
+        (body?.message ?? "").toLowerCase().includes("blocked")
       ) {
         setBlockedFromServer(true);
         return;
       }
 
-      if (!response.ok || !body?.request) {
+      if (!response.ok || !body?.data) {
         setError(
-          body?.error ||
+          body?.message ||
             "We couldn't create your donation request. Please try again.",
         );
         return;
@@ -173,7 +181,7 @@ export function CreateDonationRequestForm() {
 
       setValues(INITIAL_FORM);
       setSuccess(
-        `The request for ${body.request.recipientName} was created with status Pending.`,
+        `The request for ${body.data.recipientName} was created with status Pending.`,
       );
     } catch {
       setError(

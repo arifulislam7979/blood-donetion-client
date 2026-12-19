@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 import type {
   DonationRequest,
   DonationRequestListResponse,
@@ -33,32 +34,35 @@ async function fetchDonationRequestsPage(options: {
 
   try {
     const response = await fetch(
-      `/api/donation-requests?${params.toString()}`,
+      apiUrl(`/donation-requests?${params.toString()}`),
       {
+        credentials: "include",
         cache: "no-store",
         signal: options.signal,
       },
     );
-    const body = (await response.json().catch(() => null)) as
-      | (Partial<DonationRequestListResponse> & { error?: string })
-      | null;
+    const body = (await response.json().catch(() => null)) as {
+      data?: Partial<DonationRequestListResponse>;
+      message?: string;
+    } | null;
+    const data = body?.data;
 
     if (
       !response.ok ||
-      !body ||
-      !Array.isArray(body.requests) ||
-      !body.pagination
+      !data ||
+      !Array.isArray(data.requests) ||
+      !data.pagination
     ) {
       return {
         ok: false,
-        message: body?.error || "Please check your connection and try again.",
+        message: body?.message || "Please check your connection and try again.",
       };
     }
 
     return {
       ok: true,
-      requests: body.requests,
-      pagination: body.pagination,
+      requests: data.requests,
+      pagination: data.pagination,
     };
   } catch {
     return {

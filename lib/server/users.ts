@@ -19,8 +19,12 @@ type UserDocument = {
   _id: ObjectId | string;
   name?: string;
   email?: string;
+  emailVerified?: boolean;
   image?: string | null;
   avatar?: string | null;
+  bloodGroup?: string | null;
+  district?: string | null;
+  upazila?: string | null;
   role?: string;
   status?: string;
   createdAt?: Date | string;
@@ -41,11 +45,20 @@ function readOptionalString(value: unknown): string | null {
 }
 
 function mapUser(doc: WithId<UserDocument> | UserDocument): AdminUser {
+  const image =
+    readOptionalString(doc.image) ?? readOptionalString(doc.avatar);
+  const avatar = readOptionalString(doc.avatar) ?? image;
+
   return {
     id: String(doc._id),
     name: readString(doc.name) || "BloodBridge member",
     email: readString(doc.email),
-    image: readOptionalString(doc.image) ?? readOptionalString(doc.avatar),
+    emailVerified: doc.emailVerified === true,
+    image,
+    avatar,
+    bloodGroup: readOptionalString(doc.bloodGroup),
+    district: readOptionalString(doc.district),
+    upazila: readOptionalString(doc.upazila),
     role: normalizeDashboardRole(doc.role),
     status: normalizeAccountStatus(doc.status),
   };
@@ -72,8 +85,12 @@ export async function listUsers(options: {
         projection: {
           name: 1,
           email: 1,
+          emailVerified: 1,
           image: 1,
           avatar: 1,
+          bloodGroup: 1,
+          district: 1,
+          upazila: 1,
           role: 1,
           status: 1,
           createdAt: 1,

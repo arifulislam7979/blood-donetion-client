@@ -13,11 +13,7 @@ export function apiError(message: string, status: number): Response {
   return Response.json({ error: message }, { status });
 }
 
-/**
- * Resolve the signed-in Better Auth session for route handlers. Private API
- * routes only accept active accounts, and blocked accounts receive a distinct
- * response so the client can redirect to the blocked screen.
- */
+
 export async function requireActiveApiUser(): Promise<ApiAuthResult> {
   try {
     const session = await auth.api.getSession({

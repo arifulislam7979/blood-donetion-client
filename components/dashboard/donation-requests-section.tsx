@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { apiUrl } from "@/lib/api";
 import type { DashboardRole } from "@/lib/dashboard-user";
 import {
   DONATION_REQUEST_STATUSES,
@@ -84,24 +85,28 @@ export function DonationRequestsSection({
     setBusyStatus({ id: request.id, status: nextStatus });
 
     try {
-      const response = await fetch(`/api/donation-requests/${request.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
-      });
+      const response = await fetch(
+        apiUrl(`/donation-requests/${request.id}/status`),
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        },
+      );
       const body = (await response.json().catch(() => null)) as {
-        request?: DonationRequest;
-        error?: string;
+        data?: DonationRequest;
+        message?: string;
       } | null;
 
-      if (!response.ok || !body?.request) {
+      if (!response.ok || !body?.data) {
         setActionError(
-          body?.error || "We couldn't update this donation request.",
+          body?.message || "We couldn't update this donation request.",
         );
         return;
       }
 
-      onUpdated(body.request);
+      onUpdated(body.data);
     } catch {
       setActionError("We couldn't update this donation request. Try again.");
     } finally {

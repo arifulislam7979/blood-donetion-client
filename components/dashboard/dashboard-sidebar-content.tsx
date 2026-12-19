@@ -27,10 +27,6 @@ type DashboardSidebarContentProps = {
   user: DashboardUser;
   groups: readonly DashboardNavGroup[];
   pathname: string;
-  /**
-   * "responsive" is the persistent tablet rail (icon-only) that expands into
-   * the full desktop sidebar at xl. "full" is used inside the mobile drawer.
-   */
   mode: "responsive" | "full";
   onNavigate?: () => void;
   onClose?: () => void;

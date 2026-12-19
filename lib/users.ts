@@ -24,7 +24,12 @@ export type AdminUser = {
   id: string;
   name: string;
   email: string;
+  emailVerified: boolean;
   image: string | null;
+  avatar: string | null;
+  bloodGroup: string | null;
+  district: string | null;
+  upazila: string | null;
   role: DashboardRole;
   status: AccountStatus;
 };

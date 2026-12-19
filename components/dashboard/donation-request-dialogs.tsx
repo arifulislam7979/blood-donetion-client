@@ -35,6 +35,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { apiUrl } from "@/lib/api";
 import {
   DISTRICTS,
   getUpazilasForDistrict,
@@ -270,23 +271,24 @@ export function DonationRequestEditDialog({
     setIsSaving(true);
 
     try {
-      const response = await fetch(`/api/donation-requests/${request.id}`, {
+      const response = await fetch(apiUrl(`/donation-requests/${request.id}`), {
         method: "PATCH",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
       const body = (await response.json().catch(() => null)) as {
-        request?: DonationRequest;
-        error?: string;
+        data?: DonationRequest;
+        message?: string;
       } | null;
 
-      if (!response.ok || !body?.request) {
-        setError(body?.error || "We couldn't save your changes.");
+      if (!response.ok || !body?.data) {
+        setError(body?.message || "We couldn't save your changes.");
         setIsSaving(false);
         return;
       }
 
-      onUpdated(body.request);
+      onUpdated(body.data);
       onClose();
     } catch {
       setError("We couldn't save your changes. Please try again.");
@@ -596,15 +598,16 @@ export function DonationRequestDeleteDialog({
     setIsDeleting(true);
 
     try {
-      const response = await fetch(`/api/donation-requests/${request.id}`, {
+      const response = await fetch(apiUrl(`/donation-requests/${request.id}`), {
         method: "DELETE",
+        credentials: "include",
       });
       const body = (await response.json().catch(() => null)) as {
-        error?: string;
+        message?: string;
       } | null;
 
       if (!response.ok) {
-        setError(body?.error || "We couldn't delete this request.");
+        setError(body?.message || "We couldn't delete this request.");
         setIsDeleting(false);
         return;
       }
