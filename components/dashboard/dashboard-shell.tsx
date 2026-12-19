@@ -147,7 +147,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   const groups = getDashboardNavGroups(user.role);
   const pageItem = findDashboardNavItem(pathname);
-  const isAllowed = !pageItem || pageItem.roles.includes(user.role);
+  const isAllowed =
+    !pageItem ||
+    groups.some((group) =>
+      group.items.some((item) => item.href === pageItem.href),
+    );
   const pageTitle = pageItem?.label ?? "Dashboard";
   const pageDescription = isAllowed
     ? (pageItem?.description ?? "Your private BloodBridge workspace.")

@@ -98,6 +98,14 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
           "Review every request, prioritise urgent needs, and keep statuses moving.",
         roles: OPERATIONS_ROLES,
       },
+      {
+        href: "/dashboard/create-donation-request",
+        label: "Create Donation Request",
+        icon: FilePlus2,
+        description:
+          "Share the details hospitals and donors need to respond quickly.",
+        roles: OPERATIONS_ROLES,
+      },
     ],
   },
   {

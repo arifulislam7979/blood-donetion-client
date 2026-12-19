@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback } from "react";
-import { Droplets } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Droplets, FilePlus2 } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useDashboardUser } from "@/components/dashboard/dashboard-user-context";
 import { useDonationRequestList } from "@/hooks/use-donation-request-list";
 import {
@@ -13,6 +14,7 @@ import {
   buildPaginationMeta,
   DEFAULT_PAGE_SIZE,
 } from "@/lib/pagination";
+import { cn } from "@/lib/utils";
 import { DonationRequestsSection } from "./donation-requests-section";
 import {
   ListEmptyState,
@@ -57,7 +59,7 @@ export function AllDonationRequests() {
       <ListEmptyState
         icon={Droplets}
         title="No donation requests yet"
-        description="Requests created by donors will appear here so volunteers and admins can coordinate every donation."
+        description="Requests created by donors, volunteers, and admins will appear here so the team can coordinate every donation."
       />
     ) : (
       <ListEmptyState
@@ -92,13 +94,25 @@ export function AllDonationRequests() {
           : "Review every request and keep donation statuses up to date. Editing and deleting requests are limited to admins."
       }
       headerAction={
-        <StatusFilter
-          id="all-requests-status-filter"
-          value={statusFilter}
-          options={DONATION_REQUEST_STATUS_FILTER_OPTIONS}
-          onChange={changeStatusFilter}
-          disabled={state.status === "loading"}
-        />
+        <>
+          <Link
+            href="/dashboard/create-donation-request"
+            className={cn(
+              buttonVariants(),
+              "h-9 rounded-xl bg-red-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-red-700",
+            )}
+          >
+            <FilePlus2 className="size-3.5" aria-hidden="true" />
+            Create Donation Request
+          </Link>
+          <StatusFilter
+            id="all-requests-status-filter"
+            value={statusFilter}
+            options={DONATION_REQUEST_STATUS_FILTER_OPTIONS}
+            onChange={changeStatusFilter}
+            disabled={state.status === "loading"}
+          />
+        </>
       }
       footer={
         <PaginationControls

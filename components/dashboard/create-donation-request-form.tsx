@@ -197,7 +197,7 @@ export function CreateDonationRequestForm() {
       <section className="overflow-hidden rounded-3xl border border-stone-300/70 bg-white shadow-[0_20px_50px_-40px_rgba(41,37,36,0.45)] lg:col-span-8">
         <div className="border-b border-stone-200/80 px-5 py-5 sm:px-6 sm:py-6">
           <p className="text-[11px] font-semibold tracking-[0.18em] text-stone-500 uppercase">
-            Donor tools
+            Donation requests
           </p>
           <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-950">
             Create a donation request
@@ -257,10 +257,16 @@ export function CreateDonationRequestForm() {
                 <span>{success}</span>
               </p>
               <Link
-                href="/dashboard/my-donation-requests"
+                href={
+                  user.role === "donor"
+                    ? "/dashboard/my-donation-requests"
+                    : "/dashboard/all-blood-donation-request"
+                }
                 className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-emerald-900 underline-offset-4 hover:underline"
               >
-                View my donation requests
+                {user.role === "donor"
+                  ? "View my donation requests"
+                  : "View all donation requests"}
               </Link>
             </div>
           ) : null}
