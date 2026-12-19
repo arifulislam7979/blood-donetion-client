@@ -32,7 +32,13 @@ import {
 } from "@/lib/donation-requests";
 import type { PublicDonor, PublicDonorSearchResponse } from "@/lib/donors";
 import { getInitials } from "@/lib/dashboard-user";
-import type { PaginationMeta } from "@/lib/pagination";
+import {
+  buildPaginationMeta,
+  DEFAULT_PAGE_SIZE,
+  type PaginationMeta,
+} from "@/lib/pagination";
+
+const FALLBACK_PAGINATION = buildPaginationMeta(1, DEFAULT_PAGE_SIZE, 0);
 
 const selectClassName =
   "h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 outline-none transition focus:border-red-500 focus:ring-3 focus:ring-red-600/15 disabled:cursor-not-allowed disabled:border-stone-200 disabled:bg-[#F3F2EC] disabled:text-stone-600";
@@ -197,12 +203,20 @@ function SearchDonorsForm() {
           return;
         }
 
-        if (page > 1 && page > body.pagination.totalPages) {
-          const lastPage = Math.max(1, body.pagination.totalPages);
-          const nextQuery = buildSearchParams(filters, lastPage).toString();
+        const { pagination } = body;
+        const needsPageReset =
+          pagination.total <= 10
+            ? page !== 1
+            : page > Math.max(1, pagination.totalPages);
+        if (needsPageReset) {
+          const nextPage =
+            pagination.total <= 10
+              ? 1
+              : Math.max(1, pagination.totalPages);
+          const nextQuery = buildSearchParams(filters, nextPage).toString();
           handledQueryRef.current = nextQuery;
           router.replace(`${SEARCH_DONORS_PATH}?${nextQuery}`);
-          await runSearch(filters, lastPage);
+          await runSearch(filters, nextPage);
           return;
         }
 
@@ -528,9 +542,8 @@ function SearchDonorsForm() {
           ) : null}
 
           {state.status === "ready" && state.donors.length > 0 ? (
-            <>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {state.donors.map((donor) => (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {state.donors.map((donor) => (
                   <article
                     key={donor.id}
                     className="rounded-2xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)]"
@@ -573,23 +586,28 @@ function SearchDonorsForm() {
                     </div>
                   </article>
                 ))}
-              </div>
-
-              {state.pagination.total > 10 ? (
-                <div className="mt-4 overflow-hidden rounded-2xl border border-stone-300/70 bg-white">
-                  <PaginationControls
-                    pagination={state.pagination}
-                    onPageChange={(nextPage) => {
-                      if (nextPage >= 1) {
-                        runSearchAtPage(state.filters, nextPage);
-                      }
-                    }}
-                    itemLabel="donors"
-                  />
-                </div>
-              ) : null}
-            </>
+            </div>
           ) : null}
+
+          <div className="mt-4 overflow-hidden rounded-2xl border border-stone-300/70 bg-white">
+            <PaginationControls
+              pagination={
+                state.status === "ready"
+                  ? state.pagination
+                  : FALLBACK_PAGINATION
+              }
+              onPageChange={(nextPage) => {
+                if (state.status !== "ready") return;
+                if (state.pagination.total <= 10 || nextPage < 1) return;
+                if (nextPage > Math.max(1, state.pagination.totalPages)) {
+                  return;
+                }
+                runSearchAtPage(state.filters, nextPage);
+              }}
+              itemLabel="donors"
+              disabled={state.status !== "ready"}
+            />
+          </div>
         </section>
       </main>
     </div>

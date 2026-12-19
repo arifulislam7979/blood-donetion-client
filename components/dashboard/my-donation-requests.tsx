@@ -9,6 +9,10 @@ import {
   DONATION_REQUEST_STATUS_FILTER_OPTIONS,
   DONATION_REQUEST_STATUS_LABELS,
 } from "@/lib/donation-requests";
+import {
+  buildPaginationMeta,
+  DEFAULT_PAGE_SIZE,
+} from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { DonationRequestsSection } from "./donation-requests-section";
 import {
@@ -18,6 +22,8 @@ import {
 } from "./list-states";
 import { PaginationControls } from "./pagination-controls";
 import { StatusFilter } from "./status-filter";
+
+const FALLBACK_PAGINATION = buildPaginationMeta(1, DEFAULT_PAGE_SIZE, 0);
 
 export function MyDonationRequests() {
   const {
@@ -101,13 +107,14 @@ export function MyDonationRequests() {
         />
       }
       footer={
-        state.status === "ready" && state.pagination.total > 10 ? (
-          <PaginationControls
-            pagination={state.pagination}
-            onPageChange={changePage}
-            itemLabel="requests"
-          />
-        ) : undefined
+        <PaginationControls
+          pagination={
+            state.status === "ready" ? state.pagination : FALLBACK_PAGINATION
+          }
+          onPageChange={changePage}
+          itemLabel="requests"
+          disabled={state.status !== "ready"}
+        />
       }
       emptyState={emptyState}
     />

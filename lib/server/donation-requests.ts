@@ -63,6 +63,7 @@ function mapDonationRequest(
 ): DonationRequest {
   return {
     id: String(doc._id),
+    requesterId: String(doc.requesterId ?? ""),
     requesterName: toOptionalString(doc.requesterName),
     requesterEmail: toOptionalString(doc.requesterEmail),
     recipientName: String(doc.recipientName ?? ""),

@@ -219,6 +219,166 @@ export function DonationRequestViewDialog({
   );
 }
 
+type DonationRequestDonateDialogProps = {
+  request: Pick<DonationRequest, "id" | "recipientName">;
+  donorName: string;
+  donorEmail: string;
+  onClose: () => void;
+  onDonated: (request: DonationRequest) => void;
+};
+
+export function DonationRequestDonateDialog({
+  request,
+  donorName,
+  donorEmail,
+  onClose,
+  onDonated,
+}: DonationRequestDonateDialogProps) {
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  function handleClose() {
+    if (isSubmitting) return;
+    onClose();
+  }
+
+  async function handleConfirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSubmitting) return;
+
+    setError(null);
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch(
+        apiUrl(`/donation-requests/${request.id}/status`),
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "inprogress" }),
+        },
+      );
+      const body = (await response.json().catch(() => null)) as {
+        data?: DonationRequest;
+        message?: string;
+      } | null;
+
+      if (!response.ok || !body?.data) {
+        setError(
+          body?.message ||
+            "We couldn't confirm your donation. Please try again.",
+        );
+        setIsSubmitting(false);
+        return;
+      }
+
+      onDonated(body.data);
+      onClose();
+    } catch {
+      setError("We couldn't confirm your donation. Please try again.");
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) handleClose();
+      }}
+    >
+      <DialogContent className="max-h-[90svh] overflow-y-auto rounded-3xl border-stone-200 p-6 sm:max-w-lg">
+        <form onSubmit={handleConfirm} noValidate className="grid gap-5">
+          <DialogHeader>
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-red-700 uppercase">
+              Donate now
+            </p>
+            <DialogTitle className="text-xl font-bold tracking-tight text-stone-950">
+              Confirm your donation
+            </DialogTitle>
+            <DialogDescription className="text-stone-600">
+              You are about to donate to the request for{" "}
+              {request.recipientName}. Your name and email will be shared with
+              the requester.
+            </DialogDescription>
+          </DialogHeader>
+
+          {error ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              {error}
+            </div>
+          ) : null}
+
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="donate-donor-name" className="text-stone-700">
+                Donor name
+              </Label>
+              <Input
+                id="donate-donor-name"
+                name="donorName"
+                type="text"
+                value={donorName}
+                readOnly
+                aria-readonly="true"
+                className={`${fieldClassName} cursor-not-allowed bg-[#F7F7F2] text-stone-600`}
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="donate-donor-email" className="text-stone-700">
+                Donor email
+              </Label>
+              <Input
+                id="donate-donor-email"
+                name="donorEmail"
+                type="email"
+                value={donorEmail}
+                readOnly
+                aria-readonly="true"
+                className={`${fieldClassName} cursor-not-allowed bg-[#F7F7F2] text-stone-600`}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="-mx-6 -mb-6 mt-1 rounded-b-3xl px-6 py-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleClose}
+              disabled={isSubmitting}
+              className="h-10 rounded-xl border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-[#EBECE4]"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="h-10 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              {isSubmitting ? (
+                <>
+                  <LoaderCircle
+                    className="size-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Confirming...
+                </>
+              ) : (
+                "Confirm donation"
+              )}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 type DonationRequestEditDialogProps = {
   request: DonationRequest;
   onClose: () => void;

@@ -98,9 +98,17 @@ export function useDonationRequestList(limit = DEFAULT_PAGE_SIZE) {
       }
 
       const { pagination } = result;
-      if (pagination.total > 0 && page > pagination.totalPages) {
+      if (pagination.total <= 10 && page !== 1) {
         setState({ status: "loading" });
-        setPage(pagination.totalPages);
+        setPage(1);
+        return;
+      }
+      if (
+        pagination.total > 10 &&
+        page > Math.max(1, pagination.totalPages)
+      ) {
+        setState({ status: "loading" });
+        setPage(Math.max(1, pagination.totalPages));
         return;
       }
 
@@ -124,11 +132,18 @@ export function useDonationRequestList(limit = DEFAULT_PAGE_SIZE) {
     [statusFilter],
   );
 
-  const changePage = useCallback((nextPage: number) => {
-    if (nextPage < 1) return;
-    setState({ status: "loading" });
-    setPage(nextPage);
-  }, []);
+  const changePage = useCallback(
+    (nextPage: number) => {
+      if (nextPage < 1) return;
+      if (state.status === "ready") {
+        if (state.pagination.total <= 10) return;
+        if (nextPage > Math.max(1, state.pagination.totalPages)) return;
+      }
+      setState({ status: "loading" });
+      setPage(nextPage);
+    },
+    [state],
+  );
 
   const retry = useCallback(() => {
     setState({ status: "loading" });

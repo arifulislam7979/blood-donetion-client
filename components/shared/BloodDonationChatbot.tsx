@@ -135,6 +135,7 @@ function renderMessageContent(content: string): ReactNode {
 
     if (!line) {
       flushList();
+      flushList();
       continue;
     }
 

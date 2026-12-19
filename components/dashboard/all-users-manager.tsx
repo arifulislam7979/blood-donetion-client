@@ -24,6 +24,10 @@ import {
   type DashboardRole,
 } from "@/lib/dashboard-user";
 import {
+  buildPaginationMeta,
+  DEFAULT_PAGE_SIZE,
+} from "@/lib/pagination";
+import {
   ACCOUNT_STATUS_FILTERS,
   ACCOUNT_STATUS_FILTER_LABELS,
   type AccountStatusFilter,
@@ -64,6 +68,8 @@ const ACTION_VERBS: Record<AdminUserAction, string> = {
 };
 
 const SELF_ACTION_TITLE = "You cannot change your own role or account status.";
+
+const FALLBACK_PAGINATION = buildPaginationMeta(1, DEFAULT_PAGE_SIZE, 0);
 
 function RoleBadge({ role }: { role: DashboardRole }) {
   const Icon = ROLE_ICONS[role];
@@ -497,13 +503,14 @@ export function AllUsersManager() {
         </div>
       )}
 
-      {state.status === "ready" && state.pagination.total > 10 ? (
-        <PaginationControls
-          pagination={state.pagination}
-          onPageChange={handlePageChange}
-          itemLabel="users"
-        />
-      ) : null}
+      <PaginationControls
+        pagination={
+          state.status === "ready" ? state.pagination : FALLBACK_PAGINATION
+        }
+        onPageChange={handlePageChange}
+        itemLabel="users"
+        disabled={state.status !== "ready"}
+      />
     </section>
   );
 }

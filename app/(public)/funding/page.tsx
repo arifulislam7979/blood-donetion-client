@@ -52,6 +52,8 @@ import {
   type PaginationMeta,
 } from "@/lib/pagination";
 
+const FALLBACK_PAGINATION = buildPaginationMeta(1, DEFAULT_PAGE_SIZE, 0);
+
 type FundingListState =
   | { status: "loading" }
   | {
@@ -650,12 +652,18 @@ function FundingContent() {
           return;
         }
 
+        const { pagination } = normalized;
+        if (pagination.total <= 10 && page !== 1) {
+          setState({ status: "loading" });
+          setPage(1);
+          return;
+        }
         if (
-          normalized.pagination.total > 0 &&
-          page > normalized.pagination.totalPages
+          pagination.total > 10 &&
+          page > Math.max(1, pagination.totalPages)
         ) {
           setState({ status: "loading" });
-          setPage(normalized.pagination.totalPages);
+          setPage(Math.max(1, pagination.totalPages));
           return;
         }
 
@@ -686,11 +694,18 @@ function FundingContent() {
     setRefreshKey((key) => key + 1);
   }, []);
 
-  const changePage = useCallback((nextPage: number) => {
-    if (nextPage < 1) return;
-    setState({ status: "loading" });
-    setPage(nextPage);
-  }, []);
+  const changePage = useCallback(
+    (nextPage: number) => {
+      if (nextPage < 1) return;
+      if (state.status === "ready") {
+        if (state.pagination.total <= 10) return;
+        if (nextPage > Math.max(1, state.pagination.totalPages)) return;
+      }
+      setState({ status: "loading" });
+      setPage(nextPage);
+    },
+    [state],
+  );
 
   return (
     <>
@@ -886,13 +901,14 @@ function FundingContent() {
           </div>
         ) : null}
 
-        {state.status === "ready" && state.pagination.total > 10 ? (
-          <PaginationControls
-            pagination={state.pagination}
-            onPageChange={changePage}
-            itemLabel="contributions"
-          />
-        ) : null}
+        <PaginationControls
+          pagination={
+            state.status === "ready" ? state.pagination : FALLBACK_PAGINATION
+          }
+          onPageChange={changePage}
+          itemLabel="contributions"
+          disabled={state.status !== "ready"}
+        />
       </section>
 
       <GiveFundDialog open={giveFundOpen} onOpenChange={setGiveFundOpen} />

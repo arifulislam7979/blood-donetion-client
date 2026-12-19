@@ -53,6 +53,7 @@ export const DONATION_REQUEST_STATUS_FILTER_OPTIONS: readonly {
 
 export type DonationRequest = {
   id: string;
+  requesterId: string;
   requesterName: string | null;
   requesterEmail: string | null;
   recipientName: string;
@@ -98,6 +99,7 @@ export type DonationRequestListResponse = {
 export type PublicDonationRequest = Pick<
   DonationRequest,
   | "id"
+  | "requesterId"
   | "recipientName"
   | "recipientDistrict"
   | "recipientUpazila"

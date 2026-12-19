@@ -16,6 +16,7 @@ import {
   Building2,
   CalendarDays,
   Clock3,
+  Heart,
   Mail,
   MapPin,
   MessageSquareText,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import Navbar from "@/components/shared/Navbar";
 import { Button } from "@/components/ui/button";
+import { DonationRequestDonateDialog } from "@/components/dashboard/donation-request-dialogs";
 import {
   BloodGroupBadge,
   StatusBadge,
@@ -174,6 +176,7 @@ function DonationRequestDetailsContent() {
 
   const [state, setState] = useState<DetailState>({ status: "idle" });
   const [refreshKey, setRefreshKey] = useState(0);
+  const [donateOpen, setDonateOpen] = useState(false);
 
   const callbackUrl = `/donation-requests/${encodeURIComponent(id)}`;
 
@@ -337,6 +340,14 @@ function DonationRequestDetailsContent() {
 
   const { request } = state;
   const requestIsInProgress = request.status === "inprogress";
+  const normalizedRequesterEmail = (request.requesterEmail ?? "")
+    .trim()
+    .toLowerCase();
+  const isOwnRequest =
+    request.requesterId === user.id ||
+    (user.email.length > 0 &&
+      normalizedRequesterEmail === user.email.trim().toLowerCase());
+  const canDonate = request.status === "pending" && !isOwnRequest;
 
   return (
     <PageFrame>
@@ -445,8 +456,38 @@ function DonationRequestDetailsContent() {
               </DetailItem>
             ) : null}
           </dl>
+
+          {canDonate ? (
+            <div className="mt-6 flex justify-end border-t border-stone-200/80 pt-5">
+              <Button
+                type="button"
+                onClick={() => setDonateOpen(true)}
+                className="h-11 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white shadow-[0_10px_20px_-14px_rgba(185,28,28,0.9)] hover:bg-red-700"
+              >
+                <Heart className="size-4" aria-hidden="true" />
+                Donate Now
+              </Button>
+            </div>
+          ) : null}
         </div>
       </article>
+
+      {donateOpen && canDonate ? (
+        <DonationRequestDonateDialog
+          key={request.id}
+          request={request}
+          donorName={user.name}
+          donorEmail={user.email}
+          onClose={() => setDonateOpen(false)}
+          onDonated={(updated) => {
+            setState({
+              status: "ready",
+              request: { ...request, ...updated },
+            });
+            setDonateOpen(false);
+          }}
+        />
+      ) : null}
     </PageFrame>
   );
 }

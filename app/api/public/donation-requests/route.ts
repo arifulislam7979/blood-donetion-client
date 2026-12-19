@@ -2,13 +2,13 @@ import {
   type PublicDonationRequest,
   type PublicDonationRequestListResponse,
 } from "@/lib/donation-requests";
-import { parsePaginationParams } from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE, parsePaginationParams } from "@/lib/pagination";
 import { apiError } from "@/lib/server/api-auth";
 import { listDonationRequests } from "@/lib/server/donation-requests";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const pagination = parsePaginationParams(url.searchParams, 10);
+  const pagination = parsePaginationParams(url.searchParams, DEFAULT_PAGE_SIZE);
 
   if (!pagination.ok) {
     return apiError(pagination.error, 400);
@@ -18,11 +18,12 @@ export async function GET(request: Request) {
     const data = await listDonationRequests({
       status: "pending",
       page: pagination.page,
-      pageSize: pagination.pageSize,
+      pageSize: DEFAULT_PAGE_SIZE,
     });
 
     const requests: PublicDonationRequest[] = data.requests.map((request) => ({
       id: request.id,
+      requesterId: request.requesterId,
       recipientName: request.recipientName,
       recipientDistrict: request.recipientDistrict,
       recipientUpazila: request.recipientUpazila,
