@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import type {
   DonationRequest,
   DonationRequestListResponse,
@@ -33,8 +33,8 @@ async function fetchDonationRequestsPage(options: {
   }
 
   try {
-    const response = await fetch(
-      apiUrl(`/donation-requests?${params.toString()}`),
+    const response = await apiFetch(
+      `/donation-requests?${params.toString()}`,
       {
         credentials: "include",
         cache: "no-store",

@@ -19,7 +19,7 @@ import {
   ShieldAlert,
   UserRound,
 } from "lucide-react";
-import { apiUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -146,7 +146,7 @@ export function CreateDonationRequestForm() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(apiUrl("/donation-requests"), {
+      const response = await apiFetch("/donation-requests", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

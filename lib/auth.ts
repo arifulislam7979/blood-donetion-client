@@ -1,9 +1,12 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
-import { betterAuth } from "better-auth";
 import {
   getMongoClient,
   MONGODB_DATABASE_NAME,
 } from "@/lib/server/mongodb";
+
+import { jwt } from "better-auth/plugins"
+import { betterAuth } from "better-auth";
+
 
 const client = getMongoClient();
 const db = client.db(MONGODB_DATABASE_NAME);
@@ -58,4 +61,7 @@ export const auth = betterAuth({
       },
     },
   },
+  plugins: [
+    jwt()
+  ]
 });

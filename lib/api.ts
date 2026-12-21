@@ -9,9 +9,12 @@ export const API_BASE_URL = trimmedApiUrl.endsWith("/api/v1")
 
 /**
  * Browser requests go through the same-origin rewrite in `next.config.ts`
- * (`/api/v1/*` -> `${API_BASE_URL}/*`). The Express API runs on a different
- * origin, so calling it directly from the browser would not include the
- * host-only Better Auth session cookie and authenticated requests would 401.
+ * (`/api/v1/*` -> `${API_BASE_URL}/*`).
+ *
+ * Public endpoints can keep using plain `fetch(apiUrl(path))`. Private
+ * endpoints must use `apiFetch` from `@/lib/api-client`, which attaches the
+ * signed-in user's Better Auth JWT as `Authorization: Bearer <token>` (the
+ * Express API verifies it against `/api/auth/jwks`).
  */
 const BROWSER_API_PROXY_BASE = "/api/v1";
 

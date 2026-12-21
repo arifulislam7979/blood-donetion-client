@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import { DEFAULT_PAGE_SIZE, type PaginationMeta } from "@/lib/pagination";
 import type {
   AccountStatusFilter,
@@ -33,8 +33,8 @@ async function fetchUsersPage(options: {
   }
 
   try {
-    const response = await fetch(
-      apiUrl(`/users?${params.toString()}`),
+    const response = await apiFetch(
+      `/users?${params.toString()}`,
       {
         credentials: "include",
         cache: "no-store",

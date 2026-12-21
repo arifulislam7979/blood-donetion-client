@@ -35,7 +35,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { apiUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import {
   DISTRICTS,
   getUpazilasForDistrict,
@@ -250,8 +250,8 @@ export function DonationRequestDonateDialog({
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(
-        apiUrl(`/donation-requests/${request.id}/status`),
+      const response = await apiFetch(
+        `/donation-requests/${request.id}/status`,
         {
           method: "PATCH",
           credentials: "include",
@@ -431,7 +431,7 @@ export function DonationRequestEditDialog({
     setIsSaving(true);
 
     try {
-      const response = await fetch(apiUrl(`/donation-requests/${request.id}`), {
+      const response = await apiFetch(`/donation-requests/${request.id}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -758,7 +758,7 @@ export function DonationRequestDeleteDialog({
     setIsDeleting(true);
 
     try {
-      const response = await fetch(apiUrl(`/donation-requests/${request.id}`), {
+      const response = await apiFetch(`/donation-requests/${request.id}`, {
         method: "DELETE",
         credentials: "include",
       });

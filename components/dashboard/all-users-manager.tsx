@@ -17,7 +17,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useDashboardUser } from "@/components/dashboard/dashboard-user-context";
 import { useUsersList } from "@/hooks/use-users-list";
-import { apiUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import {
   getInitials,
   ROLE_LABELS,
@@ -196,8 +196,8 @@ export function AllUsersManager() {
     setBusyAction({ id: user.id, action });
 
     try {
-      const response = await fetch(
-        apiUrl(`/users/${encodeURIComponent(user.id)}`),
+      const response = await apiFetch(
+        `/users/${encodeURIComponent(user.id)}`,
         {
           method: "PATCH",
           credentials: "include",

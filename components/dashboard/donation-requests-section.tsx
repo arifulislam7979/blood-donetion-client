@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import type { DashboardRole } from "@/lib/dashboard-user";
 import {
   DONATION_REQUEST_STATUSES,
@@ -85,8 +85,8 @@ export function DonationRequestsSection({
     setBusyStatus({ id: request.id, status: nextStatus });
 
     try {
-      const response = await fetch(
-        apiUrl(`/donation-requests/${request.id}/status`),
+      const response = await apiFetch(
+        `/donation-requests/${request.id}/status`,
         {
           method: "PATCH",
           credentials: "include",

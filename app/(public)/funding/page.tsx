@@ -36,7 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDashboardSession } from "@/hooks/use-dashboard-session";
-import { apiUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import { getInitials } from "@/lib/dashboard-user";
 import {
   FUNDING_PRESETS_USD,
@@ -338,15 +338,12 @@ function GiveFundDialog({
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(
-        apiUrl("/fundings/create-checkout-session"),
-        {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amount: roundedAmount }),
-        },
-      );
+      const response = await apiFetch("/fundings/create-checkout-session", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: roundedAmount }),
+      });
       const body = (await response.json().catch(() => null)) as
         | ApiBody
         | null;
@@ -557,7 +554,7 @@ function FundingContent() {
 
     async function confirmPayment() {
       try {
-        const response = await fetch(apiUrl("/fundings/confirm"), {
+        const response = await apiFetch("/fundings/confirm", {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
@@ -624,8 +621,8 @@ function FundingContent() {
 
     async function load() {
       try {
-        const response = await fetch(
-          apiUrl(`/fundings?page=${page}&limit=${DEFAULT_PAGE_SIZE}`),
+        const response = await apiFetch(
+          `/fundings?page=${page}&limit=${DEFAULT_PAGE_SIZE}`,
           {
             method: "GET",
             credentials: "include",

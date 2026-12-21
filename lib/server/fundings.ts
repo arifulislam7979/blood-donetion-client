@@ -28,13 +28,15 @@ function sumAmountsFromList(value: unknown): number | null {
 
 /**
  * Reads the verified funding total from the Express `/api/v1/fundings`
- * endpoint, forwarding the signed-in user's cookies for authentication.
+ * endpoint using the signed-in user's Better Auth-issued JWT.
  */
 export async function fetchFundingTotalFromApi(
-  cookieHeader: string | null,
+  token: string,
 ): Promise<number> {
-  const headers = new Headers({ Accept: "application/json" });
-  if (cookieHeader) headers.set("cookie", cookieHeader);
+  const headers = new Headers({
+    Accept: "application/json",
+    Authorization: `Bearer ${token}`,
+  });
 
   const response = await fetch(apiUrl("/fundings"), {
     method: "GET",

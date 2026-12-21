@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
 import {
   apiError,
   requireActiveApiUser,
@@ -25,8 +27,15 @@ export async function GET(request: Request) {
       return Response.json(data);
     }
 
+    const { token } = await auth.api.getToken({
+      headers: await headers(),
+    });
+    if (typeof token !== "string" || token.length === 0) {
+      return apiError("We couldn't load your dashboard right now.", 401);
+    }
+
     const [totalFunding, staffCounts] = await Promise.all([
-      fetchFundingTotalFromApi(request.headers.get("cookie")),
+      fetchFundingTotalFromApi(token),
       getStaffStats(),
     ]);
     const data: StaffOverviewData = {
