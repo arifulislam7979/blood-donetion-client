@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   UserRound,
 } from "lucide-react";
+import { apiUrl } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -145,14 +146,7 @@ export function CreateDonationRequestForm() {
     setIsSubmitting(true);
 
     try {
-      const configuredApiUrl =
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
-      const trimmedApiUrl = configuredApiUrl.replace(/\/+$/, "");
-      const apiBaseUrl = trimmedApiUrl.endsWith("/api/v1")
-        ? trimmedApiUrl
-        : `${trimmedApiUrl}/api/v1`;
-
-      const response = await fetch(`${apiBaseUrl}/donation-requests`, {
+      const response = await fetch(apiUrl("/donation-requests"), {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

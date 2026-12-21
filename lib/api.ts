@@ -7,7 +7,20 @@ export const API_BASE_URL = trimmedApiUrl.endsWith("/api/v1")
   ? trimmedApiUrl
   : `${trimmedApiUrl}/api/v1`;
 
+/**
+ * Browser requests go through the same-origin rewrite in `next.config.ts`
+ * (`/api/v1/*` -> `${API_BASE_URL}/*`). The Express API runs on a different
+ * origin, so calling it directly from the browser would not include the
+ * host-only Better Auth session cookie and authenticated requests would 401.
+ */
+const BROWSER_API_PROXY_BASE = "/api/v1";
+
 export function apiUrl(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+
+  if (typeof window !== "undefined") {
+    return `${BROWSER_API_PROXY_BASE}${normalizedPath}`;
+  }
+
   return `${API_BASE_URL}${normalizedPath}`;
 }

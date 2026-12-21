@@ -63,6 +63,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   useEffect(() => {
     if (isPending || !isAuthenticated || isHandlingAuthRef.current) return;
@@ -73,6 +74,7 @@ export default function LoginPage() {
     e.preventDefault();
     setErrorMsg(null);
     setIsSubmitting(true);
+    setIsSigningIn(true);
     isHandlingAuthRef.current = true;
 
     try {
@@ -85,8 +87,9 @@ export default function LoginPage() {
 
       if (error) {
         isHandlingAuthRef.current = false;
+        setIsSigningIn(false);
         setErrorMsg(
-          error.message || "Invalid email or password. Please try again."
+          error.message || "Invalid email or password. Please try again.",
         );
         return;
       }
@@ -95,6 +98,7 @@ export default function LoginPage() {
       router.refresh();
     } catch {
       isHandlingAuthRef.current = false;
+      setIsSigningIn(false);
       setErrorMsg("Something went wrong while signing in. Please try again.");
     } finally {
       setIsSubmitting(false);
@@ -109,7 +113,7 @@ export default function LoginPage() {
     return (
       <AuthSessionLoading
         message={
-          isHandlingAuthRef.current
+          isSigningIn
             ? "Signing you in..."
             : "Redirecting to your dashboard..."
         }
@@ -231,7 +235,9 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
                     className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-stone-500 transition hover:text-stone-800 focus:outline-none"
                   >
                     {showPassword ? (

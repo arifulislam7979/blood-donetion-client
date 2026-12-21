@@ -17,6 +17,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useDashboardUser } from "@/components/dashboard/dashboard-user-context";
 import { useUsersList } from "@/hooks/use-users-list";
+import { apiUrl } from "@/lib/api";
 import {
   getInitials,
   ROLE_LABELS,
@@ -196,7 +197,7 @@ export function AllUsersManager() {
 
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1"}/users/${encodeURIComponent(user.id)}`,
+        apiUrl(`/users/${encodeURIComponent(user.id)}`),
         {
           method: "PATCH",
           credentials: "include",
