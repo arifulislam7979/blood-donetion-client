@@ -34,8 +34,9 @@ type DonationRequestDocument = {
   updatedAt: Date | string;
 };
 
-function collection() {
-  return getDb().collection<DonationRequestDocument>(
+async function collection() {
+  const db = await getDb();
+  return db.collection<DonationRequestDocument>(
     DONATION_REQUESTS_COLLECTION,
   );
 }
@@ -91,7 +92,8 @@ export async function getRecentRequestsForDonor(
   requesterId: string,
   limit = 3,
 ): Promise<DonationRequest[]> {
-  const docs = await collection()
+  const requests = await collection();
+  const docs = await requests
     .find({ requesterId })
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
@@ -117,9 +119,10 @@ export async function listDonationRequests(options: {
 
   const pageSize = options.pageSize || 10;
   const skip = (options.page - 1) * pageSize;
+  const requests = await collection();
   const [total, docs] = await Promise.all([
-    collection().countDocuments(filter),
-    collection()
+    requests.countDocuments(filter),
+    requests
       .find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
@@ -153,7 +156,8 @@ export async function createDonationRequest(input: {
     updatedAt: now,
   };
 
-  await collection().insertOne(doc);
+  const requests = await collection();
+  await requests.insertOne(doc);
   return mapDonationRequest(doc);
 }
 
@@ -163,7 +167,7 @@ export async function getDonationRequestById(
   const objectId = toObjectId(id);
   if (!objectId) return null;
 
-  const doc = await collection().findOne({ _id: objectId });
+  const doc = await (await collection()).findOne({ _id: objectId });
   return doc ? mapDonationRequest(doc) : null;
 }
 
@@ -174,7 +178,7 @@ export async function getDonationRequestForOwner(
   const objectId = toObjectId(id);
   if (!objectId) return null;
 
-  const doc = await collection().findOne({
+  const doc = await (await collection()).findOne({
     _id: objectId,
     requesterId,
   });
@@ -195,7 +199,8 @@ export async function updateDonationRequestFields(
     filter.requesterId = requesterId;
   }
 
-  const result = await collection().updateOne(filter, {
+  const requests = await collection();
+  const result = await requests.updateOne(filter, {
     $set: { ...fields, updatedAt: new Date() },
   });
 
@@ -227,7 +232,8 @@ export async function setDonationRequestStatus(
     scopeFilter.requesterId = options.requesterId;
   }
 
-  const existing = await collection().findOne(scopeFilter);
+  const requests = await collection();
+  const existing = await requests.findOne(scopeFilter);
   if (!existing) return { outcome: "not_found" };
 
   if (
@@ -242,12 +248,12 @@ export async function setDonationRequestStatus(
     updateFilter.status = options.onlyFromStatus;
   }
 
-  const result = await collection().updateOne(updateFilter, {
+  const result = await requests.updateOne(updateFilter, {
     $set: { status: nextStatus, updatedAt: new Date() },
   });
 
   if (result.matchedCount === 0) {
-    const stillExists = await collection().findOne(scopeFilter, {
+    const stillExists = await requests.findOne(scopeFilter, {
       projection: { _id: 1 },
     });
     return stillExists
@@ -273,18 +279,21 @@ export async function deleteDonationRequest(
     filter.requesterId = requesterId;
   }
 
-  const result = await collection().deleteOne(filter);
+  const result = await (await collection()).deleteOne(filter);
   return result.deletedCount > 0;
 }
 
 export async function getStaffStats(): Promise<
   Omit<StaffStats, "totalFunding">
 > {
-  const db = getDb();
+  const db = await getDb();
+  const requests = db.collection<DonationRequestDocument>(
+    DONATION_REQUESTS_COLLECTION,
+  );
 
   const [totalDonors, totalRequests] = await Promise.all([
     db.collection("user").countDocuments({ role: "donor" }),
-    collection().countDocuments({}),
+    requests.countDocuments({}),
   ]);
 
   return {

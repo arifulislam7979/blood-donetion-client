@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   if (upazila) filter.upazila = upazila;
 
   try {
-    const collection = getDb().collection<DonorDocument>("user");
+    const collection = (await getDb()).collection<DonorDocument>("user");
     const [total, docs] = await Promise.all([
       collection.countDocuments(filter),
       collection

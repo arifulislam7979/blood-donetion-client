@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import { connectMongo } from "@/lib/server/mongodb";
 import {
   normalizeDashboardUser,
   type DashboardUser,
@@ -16,6 +17,7 @@ export function apiError(message: string, status: number): Response {
 
 export async function requireActiveApiUser(): Promise<ApiAuthResult> {
   try {
+    await connectMongo();
     const session = await auth.api.getSession({
       headers: await headers(),
     });

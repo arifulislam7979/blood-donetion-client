@@ -31,8 +31,9 @@ type UserDocument = {
   updatedAt?: Date | string;
 };
 
-function collection() {
-  return getDb().collection<UserDocument>(USERS_COLLECTION);
+async function collection() {
+  const db = await getDb();
+  return db.collection<UserDocument>(USERS_COLLECTION);
 }
 
 function readString(value: unknown): string {
@@ -78,9 +79,10 @@ export async function listUsers(options: {
   }
 
   const skip = (options.page - 1) * options.pageSize;
+  const users = await collection();
   const [total, docs] = await Promise.all([
-    collection().countDocuments(filter),
-    collection()
+    users.countDocuments(filter),
+    users
       .find(filter, {
         projection: {
           name: 1,
@@ -125,7 +127,7 @@ export async function getUserById(id: string): Promise<AdminUser | null> {
   const filter = buildUserIdFilter(id);
   if (!filter) return null;
 
-  const doc = await collection().findOne(filter);
+  const doc = await (await collection()).findOne(filter);
   return doc ? mapUser(doc) : null;
 }
 
@@ -147,7 +149,8 @@ export async function applyAdminUserAction(
   const targetFilter = buildUserIdFilter(targetId);
   if (!targetFilter) return { outcome: "not_found" };
 
-  const existing = await collection().findOne(targetFilter);
+  const users = await collection();
+  const existing = await users.findOne(targetFilter);
   if (!existing) return { outcome: "not_found" };
 
   const target = mapUser(existing);
@@ -166,7 +169,7 @@ export async function applyAdminUserAction(
     (action === "block" || action === "make-volunteer");
 
   if (removesActiveAdmin) {
-    const activeAdmins = await collection().countDocuments({
+    const activeAdmins = await users.countDocuments({
       role: "admin",
       status: { $ne: "blocked" },
     });
@@ -215,7 +218,7 @@ export async function applyAdminUserAction(
     return { outcome: "conflict", message: "Unsupported user action." };
   }
 
-  const result = await collection().updateOne(
+  const result = await users.updateOne(
     { _id: existing._id },
     { $set: { ...update, updatedAt: new Date() } },
   );

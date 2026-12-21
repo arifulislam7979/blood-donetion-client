@@ -6,17 +6,42 @@ if (!mongoUri) {
   throw new Error("MONGODB_URI is not set");
 }
 
+const connectionString = mongoUri;
+
+export const MONGODB_DATABASE_NAME = "blood_donation";
+
 const globalForMongo = globalThis as unknown as {
-  __bloodBridgeDomainMongoClient?: MongoClient;
+  __bloodBridgeMongoClient?: MongoClient;
 };
 
-const client =
-  globalForMongo.__bloodBridgeDomainMongoClient ?? new MongoClient(mongoUri);
-
-if (!globalForMongo.__bloodBridgeDomainMongoClient) {
-  globalForMongo.__bloodBridgeDomainMongoClient = client;
+function createMongoClient(): MongoClient {
+  return new MongoClient(connectionString, {
+    maxPoolSize: 10,
+    serverSelectionTimeoutMS: 10000,
+    connectTimeoutMS: 10000,
+  });
 }
 
-export function getDb(): Db {
-  return client.db("blood_donation");
+export function getMongoClient(): MongoClient {
+  if (!globalForMongo.__bloodBridgeMongoClient) {
+    globalForMongo.__bloodBridgeMongoClient = createMongoClient();
+  }
+
+  return globalForMongo.__bloodBridgeMongoClient;
+}
+
+/**
+ * Connects the cached client. Calling `connect()` on an already connected
+ * client is a no-op, while a client whose previous attempt failed can create
+ * a fresh topology instead of staying stuck with a closed one.
+ */
+export async function connectMongo(): Promise<MongoClient> {
+  const client = getMongoClient();
+  await client.connect();
+  return client;
+}
+
+export async function getDb(): Promise<Db> {
+  const client = await connectMongo();
+  return client.db(MONGODB_DATABASE_NAME);
 }

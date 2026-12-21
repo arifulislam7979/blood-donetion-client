@@ -1,35 +1,12 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { betterAuth } from "better-auth";
-import { MongoClient } from "mongodb";
+import {
+  getMongoClient,
+  MONGODB_DATABASE_NAME,
+} from "@/lib/server/mongodb";
 
-const mongoUri = process.env.MONGODB_URI || "";
-
-const globalForMongo = globalThis as unknown as {
-  __bloodBridgeMongoClient?: MongoClient;
-  __bloodBridgeMongoConnectPromise?: Promise<MongoClient>;
-};
-
-const client =
-  globalForMongo.__bloodBridgeMongoClient ??
-  new MongoClient(mongoUri || "mongodb://127.0.0.1:27017", {
-    maxPoolSize: 10,
-    serverSelectionTimeoutMS: 10000,
-  });
-
-if (!globalForMongo.__bloodBridgeMongoClient) {
-  globalForMongo.__bloodBridgeMongoClient = client;
-}
-
-if (mongoUri && !globalForMongo.__bloodBridgeMongoConnectPromise) {
-  globalForMongo.__bloodBridgeMongoConnectPromise = client
-    .connect()
-    .catch((err) => {
-      globalForMongo.__bloodBridgeMongoConnectPromise = undefined;
-      throw err;
-    });
-}
-
-const db = client.db("blood_donation");
+const client = getMongoClient();
+const db = client.db(MONGODB_DATABASE_NAME);
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, {
