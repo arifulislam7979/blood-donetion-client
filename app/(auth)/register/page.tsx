@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,6 +15,7 @@ import {
   Upload,
   User,
 } from "lucide-react";
+import { AuthSessionLoading } from "@/components/auth/auth-session-loading";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { uploadToImageBB } from "@/lib/uploadImageBB";
@@ -31,6 +32,9 @@ const DISTRICTS = Object.keys(UPAZILAS_BY_DISTRICT);
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const isAuthenticated = Boolean(session?.user);
+  const isHandlingAuthRef = useRef(false);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -53,6 +57,11 @@ export default function RegisterPage() {
     setUpazila(firstUpazila);
   }
 
+  useEffect(() => {
+    if (isPending || !isAuthenticated || isHandlingAuthRef.current) return;
+    router.replace("/dashboard");
+  }, [isAuthenticated, isPending, router]);
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
@@ -68,6 +77,7 @@ export default function RegisterPage() {
     }
 
     setIsSubmitting(true);
+    isHandlingAuthRef.current = true;
 
     try {
       let avatarUrl = "";
@@ -92,6 +102,7 @@ export default function RegisterPage() {
       );
 
       if (error) {
+        isHandlingAuthRef.current = false;
         setErrorMsg(
           error.message || "Registration failed. Please try again."
         );
@@ -101,6 +112,7 @@ export default function RegisterPage() {
       router.push("/");
       router.refresh();
     } catch (err) {
+      isHandlingAuthRef.current = false;
       setErrorMsg(
         err instanceof Error
           ? err.message
@@ -112,6 +124,22 @@ export default function RegisterPage() {
   }
 
   const availableUpazilas = UPAZILAS_BY_DISTRICT[district] ?? [];
+
+  if (isPending) {
+    return <AuthSessionLoading />;
+  }
+
+  if (isAuthenticated) {
+    return (
+      <AuthSessionLoading
+        message={
+          isHandlingAuthRef.current
+            ? "Finishing your registration..."
+            : "Redirecting to your dashboard..."
+        }
+      />
+    );
+  }
 
   return (
     <div className="bg-page-pro flex min-h-screen items-center justify-center px-4 py-10 sm:px-6 lg:px-8">

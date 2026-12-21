@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react";
+import { AuthSessionLoading } from "@/components/auth/auth-session-loading";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
@@ -53,6 +54,9 @@ function getSafeCallbackUrl(): string {
 
 export default function LoginPage() {
   const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const isAuthenticated = Boolean(session?.user);
+  const isHandlingAuthRef = useRef(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -60,10 +64,16 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (isPending || !isAuthenticated || isHandlingAuthRef.current) return;
+    router.replace("/dashboard");
+  }, [isAuthenticated, isPending, router]);
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
     setIsSubmitting(true);
+    isHandlingAuthRef.current = true;
 
     try {
       const safeCallbackUrl = getSafeCallbackUrl();
@@ -74,6 +84,7 @@ export default function LoginPage() {
       });
 
       if (error) {
+        isHandlingAuthRef.current = false;
         setErrorMsg(
           error.message || "Invalid email or password. Please try again."
         );
@@ -83,10 +94,27 @@ export default function LoginPage() {
       router.push(safeCallbackUrl);
       router.refresh();
     } catch {
+      isHandlingAuthRef.current = false;
       setErrorMsg("Something went wrong while signing in. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  if (isPending) {
+    return <AuthSessionLoading />;
+  }
+
+  if (isAuthenticated) {
+    return (
+      <AuthSessionLoading
+        message={
+          isHandlingAuthRef.current
+            ? "Signing you in..."
+            : "Redirecting to your dashboard..."
+        }
+      />
+    );
   }
 
   return (
