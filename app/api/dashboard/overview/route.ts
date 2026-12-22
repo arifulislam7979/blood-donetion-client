@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/api-auth";
 import {
   getRecentRequestsForDonor,
+  getStaffAnalytics,
   getStaffStats,
 } from "@/lib/server/donation-requests";
 import { fetchFundingTotalFromApi } from "@/lib/server/fundings";
@@ -34,9 +35,10 @@ export async function GET(request: Request) {
       return apiError("We couldn't load your dashboard right now.", 401);
     }
 
-    const [totalFunding, staffCounts] = await Promise.all([
+    const [totalFunding, staffCounts, analytics] = await Promise.all([
       fetchFundingTotalFromApi(token),
       getStaffStats(),
+      getStaffAnalytics(),
     ]);
     const data: StaffOverviewData = {
       role: user.role,
@@ -44,6 +46,7 @@ export async function GET(request: Request) {
         ...staffCounts,
         totalFunding,
       },
+      analytics,
     };
     return Response.json(data);
   } catch {

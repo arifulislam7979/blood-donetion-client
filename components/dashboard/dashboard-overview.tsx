@@ -29,6 +29,7 @@ import {
 } from "@/lib/dashboard-user";
 import { cn } from "@/lib/utils";
 import { useDashboardUser } from "./dashboard-user-context";
+import { DashboardStaffCharts } from "./dashboard-charts";
 import { DonationRequestsSection } from "./donation-requests-section";
 
 const ROLE_INTRO: Record<DashboardRole, string> = {
@@ -150,20 +151,31 @@ function OverviewLoading({ role }: { role: DashboardRole }) {
   }
 
   return (
-    <div
-      aria-label="Loading dashboard statistics"
-      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-    >
-      {[0, 1, 2].map((card) => (
-        <div
-          key={card}
-          className="animate-pulse rounded-3xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)] sm:p-6"
-        >
-          <div className="size-12 rounded-2xl bg-[#EBECE4]" />
-          <div className="mt-5 h-9 w-28 rounded-lg bg-[#E2E1D8]" />
-          <div className="mt-2 h-4 w-36 rounded-full bg-[#EBECE4]" />
+    <div aria-label="Loading dashboard statistics" className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2].map((card) => (
+          <div
+            key={card}
+            className="animate-pulse rounded-3xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)] sm:p-6"
+          >
+            <div className="size-12 rounded-2xl bg-[#EBECE4]" />
+            <div className="mt-5 h-9 w-28 rounded-lg bg-[#E2E1D8]" />
+            <div className="mt-2 h-4 w-36 rounded-full bg-[#EBECE4]" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="h-[380px] animate-pulse rounded-3xl border border-stone-300/70 bg-white p-5 sm:p-6 lg:col-span-8">
+          <div className="h-4 w-28 rounded-full bg-[#E2E1D8]" />
+          <div className="mt-3 h-6 w-48 rounded-lg bg-[#EBECE4]" />
+          <div className="mt-6 h-[250px] rounded-2xl bg-[#F7F7F2]" />
         </div>
-      ))}
+        <div className="h-[380px] animate-pulse rounded-3xl border border-stone-300/70 bg-white p-5 sm:p-6 lg:col-span-4">
+          <div className="h-4 w-24 rounded-full bg-[#E2E1D8]" />
+          <div className="mt-3 h-6 w-40 rounded-lg bg-[#EBECE4]" />
+          <div className="mx-auto mt-6 size-44 rounded-full bg-[#F7F7F2]" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -252,10 +264,11 @@ export function DashboardOverview() {
 
   const RoleIcon = ROLE_ICONS[user.role];
   const isDonor = user.role === "donor";
-  const staffStats =
+  const staffData =
     state.status === "ready" && state.data.role !== "donor"
-      ? state.data.stats
+      ? state.data
       : null;
+  const staffStats = staffData?.stats ?? null;
 
   return (
     <div className="space-y-6">
@@ -406,6 +419,13 @@ export function DashboardOverview() {
             );
           })}
         </div>
+      ) : null}
+
+      {staffData && staffStats ? (
+        <DashboardStaffCharts
+          stats={staffStats}
+          analytics={staffData.analytics}
+        />
       ) : null}
     </div>
   );

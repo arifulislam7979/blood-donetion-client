@@ -1,11 +1,17 @@
 import { ObjectId, type Filter, type WithId } from "mongodb";
 import {
+  createEmptyStatusCounts,
+  buildDonationRequestTrendSeries,
+  getAnalyticsWindowStart,
+} from "@/lib/dashboard-analytics";
+import {
   isBloodGroup,
   isDonationRequestStatus,
   type DonationRequest,
   type DonationRequestEditableFields,
   type DonationRequestStatus,
   type DonationRequestStatusFilter,
+  type StaffAnalytics,
   type StaffStats,
 } from "@/lib/donation-requests";
 import { buildPaginationMeta, type PaginationMeta } from "@/lib/pagination";
@@ -299,5 +305,36 @@ export async function getStaffStats(): Promise<
   return {
     totalDonors,
     totalRequests,
+  };
+}
+
+export async function getStaffAnalytics(
+  now: Date = new Date(),
+): Promise<StaffAnalytics> {
+  const requests = await collection();
+  const windowStart = getAnalyticsWindowStart(now);
+
+  const [statusRows, activityDocs] = await Promise.all([
+    requests
+      .aggregate<{ _id: string; count: number }>([
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ])
+      .toArray(),
+    requests
+      .find({ createdAt: { $gte: windowStart } })
+      .project<{ createdAt: Date | string }>({ createdAt: 1, _id: 0 })
+      .toArray(),
+  ]);
+
+  const statusCounts = createEmptyStatusCounts();
+  for (const row of statusRows) {
+    if (isDonationRequestStatus(row._id)) {
+      statusCounts[row._id] = row.count;
+    }
+  }
+
+  return {
+    statusCounts,
+    trends: buildDonationRequestTrendSeries(activityDocs, now),
   };
 }

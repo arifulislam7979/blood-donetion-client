@@ -125,9 +125,34 @@ export type StaffStats = {
   totalRequests: number;
 };
 
+export type DonationRequestTrendPeriod = "daily" | "weekly" | "monthly";
+
+export type DonationRequestTrendPoint = {
+  key: string;
+  label: string;
+  fullLabel: string;
+  count: number;
+};
+
+export type DonationRequestTrendSeries = Record<
+  DonationRequestTrendPeriod,
+  DonationRequestTrendPoint[]
+>;
+
+export type DonationRequestStatusCounts = Record<
+  DonationRequestStatus,
+  number
+>;
+
+export type StaffAnalytics = {
+  statusCounts: DonationRequestStatusCounts;
+  trends: DonationRequestTrendSeries;
+};
+
 export type StaffOverviewData = {
   role: "volunteer" | "admin";
   stats: StaffStats;
+  analytics: StaffAnalytics;
 };
 
 export type DashboardOverviewData = DonorOverviewData | StaffOverviewData;
