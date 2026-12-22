@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Building2,
   CalendarDays,
-  CheckCircle2,
   Clock3,
   Droplet,
   FilePlus2,
@@ -87,10 +86,10 @@ const STEPS = [
 ] as const;
 
 export function CreateDonationRequestForm() {
+  const router = useRouter();
   const user = useDashboardUser();
   const [values, setValues] = useState<RequestFormValues>(INITIAL_FORM);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [blockedFromServer, setBlockedFromServer] = useState(false);
 
@@ -107,7 +106,6 @@ export function CreateDonationRequestForm() {
   ) {
     setValues((current) => ({ ...current, [key]: value }));
     if (error) setError(null);
-    if (success) setSuccess(null);
   }
 
   function handleDistrictChange(nextDistrict: string) {
@@ -120,14 +118,12 @@ export function CreateDonationRequestForm() {
         : (nextUpazilas[0] ?? ""),
     }));
     if (error) setError(null);
-    if (success) setSuccess(null);
   }
 
   function clearForm() {
     if (isSubmitting) return;
     setValues(INITIAL_FORM);
     setError(null);
-    setSuccess(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -135,7 +131,6 @@ export function CreateDonationRequestForm() {
     if (isBlocked || isSubmitting) return;
 
     setError(null);
-    setSuccess(null);
 
     const parsed = parseDonationRequestFields({ ...values });
     if (!parsed.ok) {
@@ -174,9 +169,8 @@ export function CreateDonationRequestForm() {
       }
 
       setValues(INITIAL_FORM);
-      setSuccess(
-        `The request for ${body.data.recipientName} was created with status Pending.`,
-      );
+      router.push("/dashboard/my-donation-requests");
+      router.refresh();
     } catch {
       setError(
         "We couldn't create your donation request. Please check your connection and try again.",
@@ -235,33 +229,6 @@ export function CreateDonationRequestForm() {
               className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
             >
               {error}
-            </div>
-          ) : null}
-
-          {success ? (
-            <div
-              role="status"
-              className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <p className="flex items-start gap-2 font-medium">
-                <CheckCircle2
-                  className="mt-0.5 size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>{success}</span>
-              </p>
-              <Link
-                href={
-                  user.role === "donor"
-                    ? "/dashboard/my-donation-requests"
-                    : "/dashboard/all-blood-donation-request"
-                }
-                className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-emerald-900 underline-offset-4 hover:underline"
-              >
-                {user.role === "donor"
-                  ? "View my donation requests"
-                  : "View all donation requests"}
-              </Link>
             </div>
           ) : null}
 
