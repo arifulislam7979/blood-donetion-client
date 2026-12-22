@@ -11,7 +11,8 @@ export const metadata: Metadata = {
     default: "Dashboard",
     template: "%s · BloodBridge",
   },
-  description: "Your private BloodBridge workspace.",
+  description:
+    "Manage donation requests, donor profiles, and community funding from your private BloodBridge workspace.",
   robots: {
     index: false,
     follow: false,

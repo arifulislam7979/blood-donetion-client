@@ -4,7 +4,7 @@ import { AccountBlockedScreen } from "@/components/dashboard/account-blocked-scr
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Account blocked · BloodBridge",
+  title: "Account blocked",
   description: "Your BloodBridge account access is paused.",
   robots: {
     index: false,
