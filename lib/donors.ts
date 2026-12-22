@@ -3,7 +3,6 @@ import type { PaginationMeta } from "./pagination";
 export type PublicDonor = {
   id: string;
   name: string;
-  email: string;
   image: string | null;
   avatar: string | null;
   bloodGroup: string;

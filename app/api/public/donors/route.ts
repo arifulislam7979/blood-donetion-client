@@ -12,7 +12,6 @@ const PAGE_SIZE = 10;
 type DonorDocument = {
   _id: { toString(): string };
   name?: string;
-  email?: string;
   image?: string | null;
   avatar?: string | null;
   bloodGroup?: string;
@@ -64,7 +63,6 @@ export async function GET(request: Request) {
         .find(filter, {
           projection: {
             name: 1,
-            email: 1,
             image: 1,
             avatar: 1,
             bloodGroup: 1,
@@ -84,7 +82,6 @@ export async function GET(request: Request) {
       return {
         id: String(doc._id),
         name: readOptionalString(doc.name) ?? "BloodBridge donor",
-        email: readOptionalString(doc.email) ?? "",
         image,
         avatar: readOptionalString(doc.avatar) ?? image,
         bloodGroup: readOptionalString(doc.bloodGroup) ?? bloodGroup,

@@ -169,7 +169,11 @@ export function CreateDonationRequestForm() {
       }
 
       setValues(INITIAL_FORM);
-      router.push("/dashboard/my-donation-requests");
+      const isStaff = user.role === "admin" || user.role === "volunteer";
+      const targetPath = isStaff
+        ? "/dashboard/all-blood-donation-request"
+        : "/dashboard/my-donation-requests";
+      router.push(targetPath);
       router.refresh();
     } catch {
       setError(
