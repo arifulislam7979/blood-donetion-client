@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,24 +17,17 @@ import {
 } from "lucide-react";
 import { AuthSessionLoading } from "@/components/auth/auth-session-loading";
 import { Button } from "@/components/ui/button";
+import { DISTRICTS, getUpazilasForDistrict } from "@/constants/locations";
 import { authClient } from "@/lib/auth-client";
 import { uploadToImageBB } from "@/lib/uploadImageBB";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 
-const UPAZILAS_BY_DISTRICT: Record<string, string[]> = {
-  Kurigram: ["Kurigram Sadar", "Ulipur", "Nageshwari", "Bhuruangamari", "Rajarhat"],
-  Dhaka: ["Dhamrai", "Dohar", "Keraniganj", "Nawabganj", "Savar"],
-  Rangpur: ["Rangpur Sadar", "Mithapukur", "Pirgachha", "Badarganj", "Kaunia"],
-};
-
-const DISTRICTS = Object.keys(UPAZILAS_BY_DISTRICT);
-
 export default function RegisterPage() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const isAuthenticated = Boolean(session?.user);
-  const isHandlingAuthRef = useRef(false);
+  const [isHandlingAuth, setIsHandlingAuth] = useState(false);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -42,7 +35,7 @@ export default function RegisterPage() {
   const [bloodGroup, setBloodGroup] = useState<(typeof BLOOD_GROUPS)[number]>("O+");
   const [district, setDistrict] = useState(DISTRICTS[0] ?? "");
   const [upazila, setUpazila] = useState(
-    UPAZILAS_BY_DISTRICT[DISTRICTS[0] ?? ""]?.[0] ?? ""
+    getUpazilasForDistrict(DISTRICTS[0] ?? "")[0] ?? ""
   );
   const [password, setPassword] = useState("");
   const [confirm_password, setConfirmPassword] = useState("");
@@ -53,14 +46,14 @@ export default function RegisterPage() {
 
   function handleDistrictChange(nextDistrict: string) {
     setDistrict(nextDistrict);
-    const firstUpazila = UPAZILAS_BY_DISTRICT[nextDistrict]?.[0] ?? "";
+    const firstUpazila = getUpazilasForDistrict(nextDistrict)[0] ?? "";
     setUpazila(firstUpazila);
   }
 
   useEffect(() => {
-    if (isPending || !isAuthenticated || isHandlingAuthRef.current) return;
+    if (isPending || !isAuthenticated || isHandlingAuth) return;
     router.replace("/dashboard");
-  }, [isAuthenticated, isPending, router]);
+  }, [isAuthenticated, isHandlingAuth, isPending, router]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -77,7 +70,7 @@ export default function RegisterPage() {
     }
 
     setIsSubmitting(true);
-    isHandlingAuthRef.current = true;
+    setIsHandlingAuth(true);
 
     try {
       let avatarUrl = "";
@@ -102,7 +95,7 @@ export default function RegisterPage() {
       );
 
       if (error) {
-        isHandlingAuthRef.current = false;
+        setIsHandlingAuth(false);
         setErrorMsg(
           error.message || "Registration failed. Please try again."
         );
@@ -112,7 +105,7 @@ export default function RegisterPage() {
       router.push("/");
       router.refresh();
     } catch (err) {
-      isHandlingAuthRef.current = false;
+      setIsHandlingAuth(false);
       setErrorMsg(
         err instanceof Error
           ? err.message
@@ -123,7 +116,7 @@ export default function RegisterPage() {
     }
   }
 
-  const availableUpazilas = UPAZILAS_BY_DISTRICT[district] ?? [];
+  const availableUpazilas = getUpazilasForDistrict(district);
 
   if (isPending) {
     return <AuthSessionLoading />;
@@ -133,7 +126,7 @@ export default function RegisterPage() {
     return (
       <AuthSessionLoading
         message={
-          isHandlingAuthRef.current
+          isHandlingAuth
             ? "Finishing your registration..."
             : "Redirecting to your dashboard..."
         }
