@@ -9,22 +9,28 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Droplet,
+  LoaderCircle,
+  LogIn,
+  Mail,
   MapPin,
   RefreshCw,
   Search,
   SlidersHorizontal,
   UserRoundSearch,
 } from "lucide-react";
+import { DonorContactDialog } from "@/components/donors/donor-contact-dialog";
 import Navbar from "@/components/shared/Navbar";
 import { PaginationControls } from "@/components/dashboard/pagination-controls";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DISTRICTS, getUpazilasForDistrict } from "@/constants/locations";
 import { apiUrl } from "@/lib/api";
+import { useSession } from "@/lib/auth-client";
 import {
   BLOOD_GROUPS,
   isBloodGroup,
@@ -37,6 +43,7 @@ import {
   DEFAULT_PAGE_SIZE,
   type PaginationMeta,
 } from "@/lib/pagination";
+import { cn } from "@/lib/utils";
 
 const FALLBACK_PAGINATION = buildPaginationMeta(1, DEFAULT_PAGE_SIZE, 0);
 
@@ -109,7 +116,7 @@ type SearchState =
 
 function DonorCardSkeleton() {
   return (
-    <div className="animate-pulse rounded-2xl border border-stone-200/90 bg-white p-5">
+    <div className="flex h-full animate-pulse flex-col rounded-2xl border border-stone-200/90 bg-white p-5">
       <div className="flex items-center gap-3">
         <div className="size-12 rounded-full bg-[#E2E1D8]" />
         <div className="flex-1 space-y-2">
@@ -117,8 +124,13 @@ function DonorCardSkeleton() {
           <div className="h-3 w-20 rounded-full bg-[#EBECE4]" />
         </div>
       </div>
-      <div className="mt-4 h-8 w-24 rounded-lg bg-red-50" />
-      <div className="mt-3 h-3.5 w-40 rounded-full bg-[#EBECE4]" />
+      <div className="mt-4 flex flex-wrap gap-2">
+        <div className="h-8 w-14 rounded-lg bg-red-50" />
+        <div className="h-8 w-32 rounded-full bg-[#EBECE4]" />
+      </div>
+      <div className="mt-auto pt-5">
+        <div className="h-10 w-full rounded-xl bg-[#EBECE4]" />
+      </div>
     </div>
   );
 }
@@ -126,6 +138,9 @@ function DonorCardSkeleton() {
 function SearchDonorsForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { data: session, isPending: isSessionPending } = useSession();
+  const isSignedIn = Boolean(session?.user);
+  const [contactDonor, setContactDonor] = useState<PublicDonor | null>(null);
   const queryString = searchParams.toString();
   const initialUrlState = useMemo(
     () => parseUrlSearchState(queryString),
@@ -481,7 +496,7 @@ function SearchDonorsForm() {
           ) : null}
 
           {state.status === "loading" ? (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 6 }).map((_, index) => (
                 <DonorCardSkeleton key={index} />
               ))}
@@ -542,11 +557,18 @@ function SearchDonorsForm() {
           ) : null}
 
           {state.status === "ready" && state.donors.length > 0 ? (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {state.donors.map((donor) => (
+            <div className="mt-4 grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {state.donors.map((donor) => {
+                const donorLocation = donor.district
+                  ? donor.upazila
+                    ? `${donor.upazila}, ${donor.district}`
+                    : donor.district
+                  : null;
+
+                return (
                   <article
                     key={donor.id}
-                    className="rounded-2xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)]"
+                    className="flex h-full flex-col rounded-2xl border border-stone-300/70 bg-white p-5 shadow-[0_18px_45px_-40px_rgba(41,37,36,0.4)] transition-shadow duration-150 hover:shadow-[0_20px_45px_-32px_rgba(41,37,36,0.45)]"
                   >
                     <div className="flex items-center gap-3">
                       <Avatar className="size-12 border border-white shadow-sm">
@@ -575,17 +597,52 @@ function SearchDonorsForm() {
                       <span className="inline-flex min-w-11 items-center justify-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-bold text-red-700">
                         {donor.bloodGroup}
                       </span>
-                      {donor.district ? (
+                      {donorLocation ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-[#F7F7F2] px-2.5 py-1 text-xs font-medium text-stone-700">
                           <MapPin className="size-3" aria-hidden="true" />
-                          {donor.upazila
-                            ? `${donor.upazila}, ${donor.district}`
-                            : donor.district}
+                          {donorLocation}
                         </span>
                       ) : null}
                     </div>
+
+                    <div className="mt-auto pt-5">
+                      {isSessionPending ? (
+                        <Button
+                          type="button"
+                          disabled
+                          className="h-10 w-full rounded-xl border border-stone-200 bg-[#EBECE4] text-sm font-semibold text-stone-600"
+                        >
+                          <LoaderCircle
+                            className="size-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          Checking access...
+                        </Button>
+                      ) : isSignedIn ? (
+                        <Button
+                          type="button"
+                          onClick={() => setContactDonor(donor)}
+                          className="h-10 w-full rounded-xl bg-red-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-red-700 focus-visible:ring-red-600"
+                        >
+                          <Mail className="size-4" aria-hidden="true" />
+                          Contact Donor
+                        </Button>
+                      ) : (
+                        <Link
+                          href="/login"
+                          className={cn(
+                            buttonVariants({ variant: "outline" }),
+                            "h-10 w-full rounded-xl border-stone-300 bg-white px-4 text-sm font-semibold text-stone-900 shadow-xs hover:border-stone-400 hover:bg-[#F7F7F2] focus-visible:ring-red-600"
+                          )}
+                        >
+                          <LogIn className="size-4" aria-hidden="true" />
+                          Login to Contact
+                        </Link>
+                      )}
+                    </div>
                   </article>
-                ))}
+                );
+              })}
             </div>
           ) : null}
 
@@ -610,6 +667,14 @@ function SearchDonorsForm() {
           </div>
         </section>
       </main>
+
+      {contactDonor && isSignedIn ? (
+        <DonorContactDialog
+          key={contactDonor.id}
+          donor={contactDonor}
+          onClose={() => setContactDonor(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -33,7 +33,7 @@ Finding the right blood donor in an emergency is slow and scattered. BloodBridge
 - **Registration** with name, email, avatar upload (ImgBB), blood group, district, upazila, password, and confirm password. New users get the default role `donor` and status `active`.
 - **Login** with email/password and safe `callbackUrl` redirects (login ↔ register navigation).
 - **Public donation requests** showing only `pending` requests in card format with a view button and pagination.
-- **Donor search** by blood group, district, and upazila. Results appear only after the user submits the search, with pagination.
+- **Donor search** by blood group, district, and upazila. Results appear only after the user submits the search, with pagination. Cards show `Login to Contact` for guests (linking to `/login`); signed-in members get `Contact Donor`, which opens a secure modal that fetches the donor's email from the authenticated API and offers Copy Email, Send Email (`mailto:`), and Create Donation Request. Public donor search responses never include donor emails.
 - **AI Blood Donation Chatbot** (floating widget on public pages) that answers blood donation questions (eligibility, preparation, process, aftercare, compatibility, how to use BloodBridge) and clearly states that users must consult a healthcare professional for personal medical advice.
 
 ### Private dashboard (`/dashboard`)

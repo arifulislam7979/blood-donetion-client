@@ -16,3 +16,16 @@ export type PublicDonorSearchResponse = {
   limited: boolean;
   pagination: PaginationMeta;
 };
+
+export type DonorContact = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export type DonorContactResponse = {
+  success?: boolean;
+  message?: string;
+  error?: string;
+  data?: Partial<DonorContact>;
+};
