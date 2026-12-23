@@ -8,6 +8,7 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
+import { canRoleAccessDashboardPath } from "@/lib/dashboard-access";
 import type { DashboardRole } from "@/lib/dashboard-user";
 
 export type DashboardNavItem = {
@@ -15,26 +16,18 @@ export type DashboardNavItem = {
   label: string;
   icon: LucideIcon;
   description: string;
-  roles: readonly DashboardRole[];
 };
 
 export type DashboardNavGroup = {
   id: string;
   label: string;
-  roles: readonly DashboardRole[];
   items: readonly DashboardNavItem[];
 };
-
-const ALL_ROLES = ["donor", "volunteer", "admin"] as const satisfies readonly DashboardRole[];
-const OPERATIONS_ROLES = ["volunteer", "admin"] as const satisfies readonly DashboardRole[];
-const ADMIN_ROLES = ["admin"] as const satisfies readonly DashboardRole[];
-const DONOR_ROLES = ["donor"] as const satisfies readonly DashboardRole[];
 
 export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
   {
     id: "workspace",
     label: "Workspace",
-    roles: ALL_ROLES,
     items: [
       {
         href: "/dashboard",
@@ -42,7 +35,6 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
         icon: LayoutDashboard,
         description:
           "A clear view of your BloodBridge activity and what needs attention next.",
-        roles: ALL_ROLES,
       },
       {
         href: "/dashboard/profile",
@@ -50,7 +42,6 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
         icon: UserRound,
         description:
           "Keep your contact and donor details accurate so coordination stays quick.",
-        roles: ALL_ROLES,
       },
       {
         href: "/dashboard/funding",
@@ -58,14 +49,12 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
         icon: HandCoins,
         description:
           "Support the BloodBridge fund and follow how contributions power the network.",
-        roles: ALL_ROLES,
       },
     ],
   },
   {
-    id: "donor-tools",
-    label: "Donor tools",
-    roles: DONOR_ROLES,
+    id: "requests",
+    label: "Donation requests",
     items: [
       {
         href: "/dashboard/my-donation-requests",
@@ -73,30 +62,13 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
         icon: ClipboardList,
         description:
           "Track requests you have created and donations you have claimed in one place.",
-        roles: DONOR_ROLES,
       },
-      {
-        href: "/dashboard/create-donation-request",
-        label: "Create Donation Request",
-        icon: FilePlus2,
-        description:
-          "Share the details hospitals and donors need to respond quickly.",
-        roles: DONOR_ROLES,
-      },
-    ],
-  },
-  {
-    id: "operations",
-    label: "Operations",
-    roles: OPERATIONS_ROLES,
-    items: [
       {
         href: "/dashboard/all-blood-donation-request",
         label: "All Blood Donation Request",
         icon: Droplets,
         description:
           "Review every request, prioritise urgent needs, and keep statuses moving.",
-        roles: OPERATIONS_ROLES,
       },
       {
         href: "/dashboard/create-donation-request",
@@ -104,14 +76,12 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
         icon: FilePlus2,
         description:
           "Share the details hospitals and donors need to respond quickly.",
-        roles: OPERATIONS_ROLES,
       },
     ],
   },
   {
     id: "administration",
     label: "Administration",
-    roles: ADMIN_ROLES,
     items: [
       {
         href: "/dashboard/all-users",
@@ -119,30 +89,24 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
         icon: UsersRound,
         description:
           "Manage roles and account access across the BloodBridge network.",
-        roles: ADMIN_ROLES,
       },
     ],
   },
 ];
 
-function roleCanAccess(
-  allowedRoles: readonly DashboardRole[],
-  role: DashboardRole,
-): boolean {
-  return allowedRoles.includes(role);
-}
-
+/**
+ * Links are filtered through the same role policy that guards dashboard
+ * routes, so the sidebar can never advertise a page the role cannot open.
+ */
 export function getDashboardNavGroups(
   role: DashboardRole,
 ): DashboardNavGroup[] {
-  return DASHBOARD_NAV_GROUPS.filter((group) =>
-    roleCanAccess(group.roles, role),
-  )
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => roleCanAccess(item.roles, role)),
-    }))
-    .filter((group) => group.items.length > 0);
+  return DASHBOARD_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) =>
+      canRoleAccessDashboardPath(item.href, role),
+    ),
+  })).filter((group) => group.items.length > 0);
 }
 
 export function isDashboardNavItemActive(

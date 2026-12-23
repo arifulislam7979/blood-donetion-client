@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -8,13 +8,11 @@ import {
   Droplet,
   HeartHandshake,
   House,
-  LockKeyhole,
   Menu,
   ShieldCheck,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -28,13 +26,13 @@ import {
 } from "@/constants/dashboard-nav";
 import { useDashboardSession } from "@/hooks/use-dashboard-session";
 import { authClient } from "@/lib/auth-client";
+import { canRoleAccessDashboardPath } from "@/lib/dashboard-access";
 import {
   getInitials,
   ROLE_LABELS,
   ROLE_WORKSPACE_LABELS,
   type DashboardRole,
 } from "@/lib/dashboard-user";
-import { cn } from "@/lib/utils";
 import { AccountBlockedCard } from "./account-blocked-card";
 import { DashboardLoading } from "./dashboard-loading";
 import { DashboardSessionError } from "./dashboard-session-error";
@@ -55,37 +53,6 @@ function RoleGlyph({
     return <BadgeCheck className={className} aria-hidden="true" />;
   }
   return <HeartHandshake className={className} aria-hidden="true" />;
-}
-
-function RoleRestrictedState({ role }: { role: DashboardRole }) {
-  const roleLabel = ROLE_LABELS[role].toLowerCase();
-  const roleArticle = role === "admin" ? "an" : "a";
-
-  return (
-    <section className="rounded-3xl border border-stone-300/70 bg-white p-6 shadow-[0_20px_50px_-40px_rgba(41,37,36,0.45)] sm:p-8">
-      <div className="flex size-12 items-center justify-center rounded-2xl bg-[#EBECE4] text-stone-700">
-        <LockKeyhole className="size-5" aria-hidden="true" />
-      </div>
-      <h2 className="mt-5 text-xl font-semibold tracking-tight text-stone-950">
-        This page isn&apos;t available for your role
-      </h2>
-      <p className="mt-2 max-w-xl text-sm leading-relaxed text-stone-600">
-        You&apos;re signed in as {roleArticle} {roleLabel}. The links
-        in your sidebar only include the areas your account can use. If you
-        think your role should be different, ask a BloodBridge admin to review
-        it.
-      </p>
-      <Link
-        href="/dashboard"
-        className={cn(
-          buttonVariants(),
-          "mt-6 h-11 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700",
-        )}
-      >
-        Back to overview
-      </Link>
-    </section>
-  );
 }
 
 export function DashboardShell({ children }: { children: ReactNode }) {
@@ -127,6 +94,17 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     }
   }, [isSigningOut, router]);
 
+  // Wait until Better Auth has settled so a hard reload of an allowed private
+  // route never bounces to /login. Once the role is known, unauthorized
+  // dashboard routes are replaced with /dashboard immediately.
+  useEffect(() => {
+    if (isPending || !user || user.status === "blocked") return;
+
+    if (!canRoleAccessDashboardPath(pathname, user.role)) {
+      router.replace("/dashboard");
+    }
+  }, [isPending, pathname, router, user]);
+
   // Wait for Better Auth to settle before making any routing decision. A hard
   // reload of a private route shows the shell skeleton, never a login bounce.
   if (isPending) {
@@ -145,17 +123,19 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     return <AccountBlockedCard user={user} />;
   }
 
+  const isAllowed = canRoleAccessDashboardPath(pathname, user.role);
+
+  // Avoid mounting the restricted page (and its data requests) while the
+  // redirect effect above moves the user back to their overview.
+  if (!isAllowed) {
+    return <DashboardLoading message="Redirecting to dashboard" />;
+  }
+
   const groups = getDashboardNavGroups(user.role);
   const pageItem = findDashboardNavItem(pathname);
-  const isAllowed =
-    !pageItem ||
-    groups.some((group) =>
-      group.items.some((item) => item.href === pageItem.href),
-    );
   const pageTitle = pageItem?.label ?? "Dashboard";
-  const pageDescription = isAllowed
-    ? (pageItem?.description ?? "Your private BloodBridge workspace.")
-    : "This page isn't available for your role.";
+  const pageDescription =
+    pageItem?.description ?? "Your private BloodBridge workspace.";
 
   return (
     <DashboardUserProvider user={user}>
@@ -291,9 +271,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 </div>
               </header>
 
-              <div className="mt-7 sm:mt-8">
-                {isAllowed ? children : <RoleRestrictedState role={user.role} />}
-              </div>
+              <div className="mt-7 sm:mt-8">{children}</div>
             </div>
           </main>
 
