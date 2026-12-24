@@ -28,12 +28,11 @@ import {
 } from "@/lib/donation-requests";
 import {
   buildPaginationMeta,
-  DEFAULT_PAGE_SIZE,
   type PaginationMeta,
 } from "@/lib/pagination";
 
-const PAGE_SIZE = DEFAULT_PAGE_SIZE;
-const FALLBACK_PAGINATION = buildPaginationMeta(1, DEFAULT_PAGE_SIZE, 0);
+const PAGE_SIZE = 12;
+const FALLBACK_PAGINATION = buildPaginationMeta(1, PAGE_SIZE, 0);
 
 type ListState =
   | { status: "loading" }
@@ -118,15 +117,9 @@ export default function DonationRequestsPage() {
         }
 
         const { pagination } = body;
-        if (pagination.total <= 10 && page !== 1) {
-          setPage(1);
-          return;
-        }
-        if (
-          pagination.total > 10 &&
-          page > Math.max(1, pagination.totalPages)
-        ) {
-          setPage(Math.max(1, pagination.totalPages));
+        const lastPage = Math.max(1, pagination.totalPages);
+        if (page > lastPage) {
+          setPage(lastPage);
           return;
         }
 
@@ -386,7 +379,8 @@ export default function DonationRequestsPage() {
             }
             onPageChange={(nextPage) => {
               if (state.status !== "ready") return;
-              if (state.pagination.total <= 10 || nextPage < 1) return;
+              if (nextPage < 1) return;
+              if (state.pagination.totalPages <= 1) return;
               if (nextPage > Math.max(1, state.pagination.totalPages)) return;
               setPage(nextPage);
             }}
